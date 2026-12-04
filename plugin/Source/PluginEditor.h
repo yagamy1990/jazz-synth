@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "Lang.h"
 
 namespace ui
 {
@@ -91,13 +92,15 @@ struct TgLink : public juce::Button
 };
 } // namespace ui
 
-class JazzSynthEditor : public juce::AudioProcessorEditor, private juce::Timer
+// всё содержимое окна плагина; при смене языка оно создаётся заново (так обновляются все подписи)
+class EditorBody : public juce::Component, private juce::Timer
 {
 public:
-    explicit JazzSynthEditor (JazzSynthProcessor&);
-    ~JazzSynthEditor() override;
+    explicit EditorBody (JazzSynthProcessor&);
+    ~EditorBody() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    std::function<void()> onLangChange;
 
 private:
     void timerCallback() override;
@@ -131,6 +134,20 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoAtt;
     juce::MidiKeyboardComponent keyboard;
     ui::TgLink tgLink { "https://t.me/psyhhs" };
+    juce::ComboBox langBox;
+    int shownLang = -1;
     float meter = -90;
     int shownPreset = -1;
+};
+
+class JazzSynthEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit JazzSynthEditor (JazzSynthProcessor&);
+    void resized() override;
+
+private:
+    void rebuild();
+    JazzSynthProcessor& proc;
+    std::unique_ptr<EditorBody> body;
 };

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(JazzLessonSynth VERSION 1.3.2)
+project(JazzLessonSynth VERSION 1.3.3)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,7 +10,7 @@ endif()
 
 add_subdirectory(_deps/JUCE)
 
-# РЎвЂћР С•РЎвЂљР С• Р С•Р В±Р ВµР В·РЎРЉРЎРЏР Р… Р Т‘Р В»РЎРЏ Р Т‘Р С‘Р В·Р В°Р в„–Р Р…Р В° Р’В«Р С›Р В±Р ВµР В·РЎРЉРЎРЏР Р…РЎвЂ№Р’В» (Р С–Р С•РЎвЂљР С•Р Р†Р С‘РЎвЂљ tools/make_monkeys.py)
+# С„РѕС‚Рѕ РѕР±РµР·СЊСЏРЅ РґР»СЏ РґРёР·Р°Р№РЅР° В«РћР±РµР·СЊСЏРЅС‹В» (РіРѕС‚РѕРІРёС‚ tools/make_monkeys.py)
 file(GLOB JL_MONKEYS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/monkeys/*.jpg)
 juce_add_binary_data(JLData SOURCES ../patches.js Resources/fxdata.json Resources/monkeys/monkeys.json ${JL_MONKEYS})
 
@@ -32,7 +32,7 @@ juce_add_plugin(JazzLessonSynth
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth)
 
-target_sources(JazzLessonSynth PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_sources(JazzLessonSynth PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Lang.cpp)
 target_include_directories(JazzLessonSynth PRIVATE Source)
 target_compile_definitions(JazzLessonSynth PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
@@ -40,15 +40,15 @@ target_link_libraries(JazzLessonSynth
     PRIVATE JLData juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
-# Р С”Р С•Р Р…РЎРѓР С•Р В»РЎРЉР Р…Р В°РЎРЏ Р С—РЎР‚Р С•Р С–РЎР‚Р В°Р СР СР В° Р Т‘Р В»РЎРЏ Р С—РЎР‚Р С•Р Р†Р ВµРЎР‚Р С”Р С‘ РЎРѓР С•Р В±РЎР‚Р В°Р Р…Р Р…Р С•Р С–Р С• VST3: Р С–РЎР‚РЎС“Р В·Р С‘РЎвЂљ Р С—Р В»Р В°Р С–Р С‘Р Р…, Р С‘Р С–РЎР‚Р В°Р ВµРЎвЂљ Р Р…Р С•РЎвЂљРЎвЂ№ Р Р†РЎРѓР ВµР СР С‘ Р С—РЎР‚Р ВµРЎРѓР ВµРЎвЂљР В°Р СР С‘
+# РєРѕРЅСЃРѕР»СЊРЅР°СЏ РїСЂРѕРіСЂР°РјРјР° РґР»СЏ РїСЂРѕРІРµСЂРєРё СЃРѕР±СЂР°РЅРЅРѕРіРѕ VST3: РіСЂСѓР·РёС‚ РїР»Р°РіРёРЅ, РёРіСЂР°РµС‚ РЅРѕС‚С‹ РІСЃРµРјРё РїСЂРµСЃРµС‚Р°РјРё
 juce_add_console_app(JLTestHost PRODUCT_NAME "JLTestHost")
 target_sources(JLTestHost PRIVATE Test/TestHost.cpp)
 target_compile_definitions(JLTestHost PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(JLTestHost PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
 
-# РЎРѓР Р…Р С‘Р СР С•Р С” Р С‘Р Р…РЎвЂљР ВµРЎР‚РЎвЂћР ВµР в„–РЎРѓР В° Р С—Р В»Р В°Р С–Р С‘Р Р…Р В° Р Р† PNG
+# СЃРЅРёРјРѕРє РёРЅС‚РµСЂС„РµР№СЃР° РїР»Р°РіРёРЅР° РІ PNG
 juce_add_gui_app(JLGuiShot PRODUCT_NAME "JLGuiShot")
-target_sources(JLGuiShot PRIVATE Test/GuiShot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_sources(JLGuiShot PRIVATE Test/GuiShot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Lang.cpp)
 target_include_directories(JLGuiShot PRIVATE Source)
 target_compile_definitions(JLGuiShot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Jazz Lesson Synth")
 target_link_libraries(JLGuiShot PRIVATE JLData juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)

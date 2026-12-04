@@ -37,7 +37,7 @@ Your settings and recorded tracks stay in your browser. (Safari and Firefox don'
 | | Windows 10 / 11 | macOS 10.15 Catalina and newer |
 |---|---|---|
 | **Jazz Synth** (standalone app) | [JazzSynth-1.5.1-Windows-x64.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-1.5.1-Windows-x64.zip) | [JazzSynth-1.5.1-Mac-Catalina.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-1.5.1-Mac-Catalina.zip) |
-| **FL Studio plugin** (VST3 instrument) | [JazzLessonSynth-1.3.2-FL-Studio-VST3-Windows-x64.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzLessonSynth-1.3.2-FL-Studio-VST3-Windows-x64.zip) | — |
+| **FL Studio plugin** (VST3 instrument) | [JazzLessonSynth-1.3.3-FL-Studio-VST3-Windows-x64.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzLessonSynth-1.3.3-FL-Studio-VST3-Windows-x64.zip) | — |
 
 Everything is free. The apps are not signed with a paid certificate, so the first launch shows a warning:
 on Windows press **More info → Run anyway**; on Mac right-click `Install-Jazz-Synth.command` → **Open**.
@@ -88,7 +88,7 @@ Unzip, run `Install-VST3.bat`, then in FL Studio: *Options → Manage plugins �
 
 <img src="docs/img/plugin.jpg" width="49%" alt="FL Studio plugin"> <img src="docs/img/plugin-monkey.jpg" width="49%" alt="FL Studio plugin, kids mode">
 
-<sub>The plugin's interface is in Russian for now.</sub>
+<sub>The plugin speaks the same 12 languages — pick one with the 🌐 list at the bottom left.</sub>
 
 ### 12 languages
 English, Русский, 中文, 日本語, 한국어, Español, Português, Français, Deutsch, Italiano, Türkçe, العربية — pick one in **Settings** or with the 🌐 menu.
@@ -121,7 +121,7 @@ Sounds are plain data in `patches.js` (shared by the app and the plugin). The pr
 - **Детский режим «Обезьяны»**: крупная обезьяна — низкий звук, маленькая — высокий.
 - **Уроки джазовой импровизации с нуля**: тренажёр Jazz Lesson (`index.html`), 14 уроков, подсветка правильных нот.
 - **Дорожки, редактор нот, экспорт** в MIDI, WAV, MP3 и ZIP для FL Studio.
-- **12 языков интерфейса.**
+- **12 языков интерфейса** — и в программе, и в плагине.
 
 **Играть онлайн, без установки:** [синтезатор](https://yagamy1990.github.io/jazz-synth/synth.html) ·
 [уроки джаза](https://yagamy1990.github.io/jazz-synth/) — открой в Chrome или Edge и подключи MIDI-клавиатуру.

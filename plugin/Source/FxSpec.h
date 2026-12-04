@@ -1,5 +1,6 @@
 // Описание эффектов и их ручек — то же, что FX_UI в app.js
 #pragma once
+#include "Lang.h"
 #include "Engine.h"
 
 namespace jl
@@ -60,16 +61,16 @@ inline juce::String fmtValue (int fmt, float v)
     switch (fmt)
     {
         case F_PCT: return juce::String (juce::roundToInt (v * 100)) + "%";
-        case F_DB: return (v > 0 ? "+" : "") + juce::String (v, 0) + U (" дБ");
-        case F_HZ: return juce::String (v, v < 1 ? 2 : 1) + U (" Гц");
-        case F_CUT: { const float f = 80 * std::pow (2.0f, v * 8); return f >= 1000 ? juce::String (f / 1000, 1) + U (" кГц") : juce::String (juce::roundToInt (f)) + U (" Гц"); }
-        case F_MS: return juce::String (juce::roundToInt (v)) + U (" мс");
-        case F_SEC: return juce::String (v, 1) + U (" с");
-        case F_PAN: return std::abs (v) < 0.03f ? U ("центр") : (v < 0 ? U ("Л ") : U ("П ")) + juce::String (juce::roundToInt (std::abs (v) * 100));
-        case F_BITS: return juce::String (juce::roundToInt (v)) + U (" бит");
-        case F_DIV: return U ("÷") + juce::String (juce::roundToInt (v));
+        case F_DB: return (v > 0 ? "+" : "") + juce::String (v, 0) + jl::T (" дБ");
+        case F_HZ: return juce::String (v, v < 1 ? 2 : 1) + jl::T (" Гц");
+        case F_CUT: { const float f = 80 * std::pow (2.0f, v * 8); return f >= 1000 ? juce::String (f / 1000, 1) + jl::T (" кГц") : juce::String (juce::roundToInt (f)) + jl::T (" Гц"); }
+        case F_MS: return juce::String (juce::roundToInt (v)) + jl::T (" мс");
+        case F_SEC: return juce::String (v, 1) + jl::T (" с");
+        case F_PAN: return std::abs (v) < 0.03f ? jl::T ("центр") : (v < 0 ? jl::T ("Л ") : jl::T ("П ")) + juce::String (juce::roundToInt (std::abs (v) * 100));
+        case F_BITS: return juce::String (juce::roundToInt (v)) + jl::T (" бит");
+        case F_DIV: return jl::T ("÷") + juce::String (juce::roundToInt (v));
         case F_RATIO: return juce::String (v, 1) + ":1";
-        case F_WIDTH: return v < 0.05f ? U ("моно") : juce::String (juce::roundToInt (v * 100)) + "%";
+        case F_WIDTH: return v < 0.05f ? jl::T ("моно") : juce::String (juce::roundToInt (v * 100)) + "%";
         default: return juce::String (v, 1);
     }
 }

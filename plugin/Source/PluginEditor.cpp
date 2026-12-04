@@ -3,6 +3,7 @@
 #include <map>
 
 using jl::U;
+using jl::T;
 
 namespace ui
 {
@@ -73,7 +74,7 @@ const Monkey* monkeyFor (const juce::String& id)
 juce::Image tierExample (const juce::String& tier) { return monkeyImage (MonkeyDB::get().example[tier]); }
 juce::Colour tierColour (const juce::String& t) { return juce::Colour (t == "big" ? 0xffe8743b : t == "mid" ? 0xff8fcf5c : 0xff5cbcef); }
 int tierRank (const juce::String& t) { return t == "big" ? 0 : t == "mid" ? 1 : 2; }
-juce::String tierWord (const juce::String& t) { return U (t == "big" ? "низкий" : t == "mid" ? "средний" : "высокий"); }
+juce::String tierWord (const juce::String& t) { return T (t == "big" ? "низкий" : t == "mid" ? "средний" : "высокий"); }
 
 // круглое фото с цветным ободком
 static void drawRoundPhoto (juce::Graphics& g, const juce::Image& img, juce::Rectangle<float> r, juce::Colour ring, float ringW)
@@ -97,7 +98,7 @@ void ThemeToggle::paintButton (juce::Graphics& g, bool over, bool)
     g.setColour (juce::Colours::white); g.fillEllipse (m ? sw.getRight() - 14 : sw.getX() + 2, sw.getY() + 2, 12, 12);
     g.setColour (m ? accent : ui::text);
     g.setFont (juce::Font (juce::FontOptions (13.0f, m ? juce::Font::bold : juce::Font::plain)));
-    g.drawText (m ? U ("Обезьяны") : U ("Классика"), r.withTrimmedLeft (42), juce::Justification::centredLeft, false);
+    g.drawText (m ? T ("Обезьяны") : T ("Классика"), r.withTrimmedLeft (42), juce::Justification::centredLeft, false);
 }
 
 void PresetTile::paintButton (juce::Graphics& g, bool over, bool down)
@@ -244,7 +245,7 @@ void Knob::resized()
 Choice::Choice (juce::AudioProcessorValueTreeState& st, const juce::String& id, const juce::String& label)
 {
     if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id)))
-        c.addItemList (p->choices, 1);
+        for (int i = 0; i < p->choices.size(); ++i) c.addItem (T (p->choices[i]), i + 1);   // на текущем языке
     addAndMakeVisible (c);
     l.setText (label, juce::dontSendNotification);
     l.setFont (juce::Font (juce::FontOptions (12.0f)));
@@ -262,10 +263,10 @@ void Choice::resized()
 FxCard::FxCard (juce::AudioProcessorValueTreeState& s, const jl::FxDef& def) : st (s)
 {
     onId = jl::pid (def.id, "on");
-    onBtn.setButtonText (U (def.name));
+    onBtn.setButtonText (T (def.name));
     addAndMakeVisible (onBtn);
     onAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (st, onId, onBtn);
-    hint.setText (U (def.hint), juce::dontSendNotification);
+    hint.setText (T (def.hint), juce::dontSendNotification);
     hint.setFont (juce::Font (juce::FontOptions (11.5f)));
     hint.setJustificationType (juce::Justification::centredLeft);
     hint.setColour (juce::Label::textColourId, dim);
@@ -273,11 +274,11 @@ FxCard::FxCard (juce::AudioProcessorValueTreeState& s, const jl::FxDef& def) : s
     for (auto& P : def.p)
     {
         const auto id = jl::pid (def.id, P.key);
-        if (P.kind == jl::K_FLOAT) controls.add (new Knob (st, id, U (P.label)));
-        else if (P.kind == jl::K_CHOICE) controls.add (new Choice (st, id, U (P.label)));
+        if (P.kind == jl::K_FLOAT) controls.add (new Knob (st, id, T (P.label)));
+        else if (P.kind == jl::K_CHOICE) controls.add (new Choice (st, id, T (P.label)));
         else
         {
-            auto* t = new juce::ToggleButton (U (P.label));
+            auto* t = new juce::ToggleButton (T (P.label));
             boolAtt.add (new juce::AudioProcessorValueTreeState::ButtonAttachment (st, id, *t));
             controls.add (t);
         }
@@ -359,8 +360,8 @@ void ui::TgLink::paintButton (juce::Graphics& g, bool over, bool down)
 
 static const char* kCats[][2] = { { "keys", "Джазовые" }, { "bass", "Саб и басы" }, { "chip", "8-бит" }, { "wave", "Синтвейв" }, { "exp", "Эксперимент" }, { "space", "Космос" } };
 
-JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
-    : AudioProcessorEditor (p), proc (p), keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
+EditorBody::EditorBody (JazzSynthProcessor& p)
+    : proc (p), keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
     ui::applyThemeColours();
     lnf.setThemeColours();
@@ -368,7 +369,7 @@ JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
     setLookAndFeel (&lnf);
     auto& st = proc.apvts;
 
-    themeBtn.setTooltip (U ("Другой дизайн: обезьяны подсказывают высоту звука"));
+    themeBtn.setTooltip (T ("Другой дизайн: обезьяны подсказывают высоту звука"));
     themeBtn.onClick = [this] { ui::setMonkeyTheme (! ui::monkeyTheme()); applyTheme(); };
     addAndMakeVisible (themeBtn);
     title.setText ("Jazz Lesson Synth", juce::dontSendNotification);
@@ -381,22 +382,22 @@ JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
     for (auto* b : { &prevBtn, &nextBtn }) addAndMakeVisible (b);
     prevBtn.onClick = [this] { const int n = (int) proc.patches.size(); proc.setPreset ((proc.currentPreset() + n - 1) % n); };
     nextBtn.onClick = [this] { const int n = (int) proc.patches.size(); proc.setPreset ((proc.currentPreset() + 1) % n); };
-    volKnob = std::make_unique<ui::Knob> (st, "volume", U ("Громкость, дБ"), true);
-    octKnob = std::make_unique<ui::Knob> (st, "octave", U ("Октава"), true);
+    volKnob = std::make_unique<ui::Knob> (st, "volume", T ("Громкость, дБ"), true);
+    octKnob = std::make_unique<ui::Knob> (st, "octave", T ("Октава"), true);
     addAndMakeVisible (*volKnob); addAndMakeVisible (*octKnob);
 
     // категории и пресеты
     for (auto& c : kCats)
     {
-        auto* b = catBtns.add (new juce::TextButton (U (c[1])));
+        auto* b = catBtns.add (new juce::TextButton (T (c[1])));
         const juce::String id = c[0];
         b->setClickingTogglesState (false);
         b->onClick = [this, id] { showCategory (id); };
         addAndMakeVisible (b);
     }
     // тональность для экспериментальных звуков (видна на вкладке «Эксперимент»)
-    hKeyChoice = std::make_unique<ui::Choice> (st, "hkey", U ("Тональность"));
-    hScaleChoice = std::make_unique<ui::Choice> (st, "hscale", U ("Лад"));
+    hKeyChoice = std::make_unique<ui::Choice> (st, "hkey", T ("Тональность"));
+    hScaleChoice = std::make_unique<ui::Choice> (st, "hscale", T ("Лад"));
     addChildComponent (*hKeyChoice); addChildComponent (*hScaleChoice);
     hInfo.setFont (juce::Font (juce::FontOptions (11.5f)));
     hInfo.setJustificationType (juce::Justification::topLeft);
@@ -407,23 +408,23 @@ JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
     addAndMakeVisible (presetView);
 
     // звук
-    soundTitle.setText (U ("Звук"), juce::dontSendNotification);
+    soundTitle.setText (T ("Звук"), juce::dontSendNotification);
     soundTitle.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
     addAndMakeVisible (soundTitle);
     const char* ks[][2] = { { "attack", "Атака" }, { "release", "Затухание" }, { "bright", "Яркость" }, { "reso", "Резонанс" }, { "glide", "Глайд" }, { "vibrato", "Вибрато" } };
-    for (auto& k : ks) addAndMakeVisible (knobs.add (new ui::Knob (st, k[0], U (k[1]))));
+    for (auto& k : ks) addAndMakeVisible (knobs.add (new ui::Knob (st, k[0], T (k[1]))));
 
     // эффекты
-    fxTitle.setText (U ("Эффекты"), juce::dontSendNotification);
+    fxTitle.setText (T ("Эффекты"), juce::dontSendNotification);
     fxTitle.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
     addAndMakeVisible (fxTitle);
-    sceneBox.setTextWhenNothingSelected (U ("Сцена эффектов…"));
-    for (int i = 0; i < proc.sceneNames.size(); ++i) sceneBox.addItem (proc.sceneNames[i], i + 1);
+    sceneBox.setTextWhenNothingSelected (T ("Сцена эффектов…"));
+    for (int i = 0; i < proc.sceneNames.size(); ++i) sceneBox.addItem (T (proc.sceneNames[i]), i + 1);
     sceneBox.onChange = [this] { const int i = sceneBox.getSelectedItemIndex(); if (i >= 0) proc.applyScene (i); };
     addAndMakeVisible (sceneBox);
-    diceBtn.setButtonText (U ("Кубик: случайные эффекты"));
+    diceBtn.setButtonText (T ("Кубик: случайные эффекты"));
     diceBtn.onClick = [this] { sceneBox.setSelectedId (0, juce::dontSendNotification); proc.randomFx(); };
-    resetBtn.setButtonText (U ("Как в пресете"));
+    resetBtn.setButtonText (T ("Как в пресете"));
     resetBtn.onClick = [this] { sceneBox.setSelectedId (0, juce::dontSendNotification); proc.resetFxToPreset(); };
     addAndMakeVisible (diceBtn); addAndMakeVisible (resetBtn);
     for (auto& d : jl::fxDefs()) fxHolder.addAndMakeVisible (cards.add (new ui::FxCard (st, d)));
@@ -432,14 +433,14 @@ JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
     addAndMakeVisible (fxView);
 
     // автомастеринг
-    autoTitle.setText (U ("Автомастеринг"), juce::dontSendNotification);
+    autoTitle.setText (T ("Автомастеринг"), juce::dontSendNotification);
     autoTitle.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
     addAndMakeVisible (autoTitle);
-    autoBtn.setButtonText (U ("АВТОМАСТЕРИНГ"));
+    autoBtn.setButtonText (T ("АВТОМАСТЕРИНГ"));
     autoBtn.setClickingTogglesState (true);
     autoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (st, "auto", autoBtn);
     addAndMakeVisible (autoBtn);
-    roleChoice = std::make_unique<ui::Choice> (st, "role", U ("Роль в миксе"));
+    roleChoice = std::make_unique<ui::Choice> (st, "role", T ("Роль в миксе"));
     addAndMakeVisible (*roleChoice);
     autoInfo.setJustificationType (juce::Justification::topLeft);
     autoInfo.setFont (juce::Font (juce::FontOptions (12.5f)));
@@ -451,6 +452,16 @@ JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, ui::accent.withAlpha (0.3f));
     addAndMakeVisible (keyboard);
     addAndMakeVisible (tgLink);
+    // язык интерфейса — внизу слева; выбор общий для всех копий плагина
+    for (int i = 0; i < jl::kNumLangs; ++i) langBox.addItem (juce::String::fromUTF8 (jl::kLangNames[i]), i + 1);
+    shownLang = jl::lang();
+    langBox.setSelectedId (shownLang + 1, juce::dontSendNotification);
+    langBox.setTooltip ("Language / " + T ("Язык"));
+    langBox.onChange = [this] {
+        const int i = langBox.getSelectedId() - 1;
+        if (i >= 0 && i != jl::lang()) { jl::setLang (i); if (onLangChange) onLangChange(); }
+    };
+    addAndMakeVisible (langBox);
 
     const int pi = proc.currentPreset();
     showCategory (juce::isPositiveAndBelow (pi, (int) proc.patches.size()) ? proc.patches[(size_t) pi].cat : "keys");
@@ -465,9 +476,9 @@ JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p)
     timerCallback();
 }
 
-JazzSynthEditor::~JazzSynthEditor() { stopTimer(); setLookAndFeel (nullptr); }
+EditorBody::~EditorBody() { stopTimer(); setLookAndFeel (nullptr); }
 
-void JazzSynthEditor::applyTheme()
+void EditorBody::applyTheme()
 {
     ui::applyThemeColours();
     shownTheme = ui::monkeyTheme();
@@ -477,7 +488,7 @@ void JazzSynthEditor::applyTheme()
     repaint();
 }
 
-void JazzSynthEditor::showCategory (const juce::String& cat)
+void EditorBody::showCategory (const juce::String& cat)
 {
     curCat = cat;
     presetBtns.clear(); presetIdx.clear();
@@ -494,8 +505,8 @@ void JazzSynthEditor::showCategory (const juce::String& cat)
     {
         const auto& P = proc.patches[(size_t) i];
         auto* m = mk ? ui::monkeyFor (P.id) : nullptr;
-        juce::Button* b = m ? static_cast<juce::Button*> (new ui::PresetTile (P.name, m)) : static_cast<juce::Button*> (new juce::TextButton (P.name));
-        if (m) b->setTooltip (P.name + U (": ") + ui::tierWord (m->tier) + U (" звук"));
+        juce::Button* b = m ? static_cast<juce::Button*> (new ui::PresetTile (T (P.name), m)) : static_cast<juce::Button*> (new juce::TextButton (T (P.name)));
+        if (m) b->setTooltip (T (P.name) + T (": ") + ui::tierWord (m->tier) + T (" звук"));
         presetBtns.add (b);
         b->onClick = [this, i] { proc.setPreset (i); refreshPresetButtons(); };
         presetHolder.addAndMakeVisible (b);
@@ -508,13 +519,13 @@ void JazzSynthEditor::showCategory (const juce::String& cat)
     refreshPresetButtons();
 }
 
-void JazzSynthEditor::refreshPresetButtons()
+void EditorBody::refreshPresetButtons()
 {
     const int cur = proc.currentPreset();
     for (int k = 0; k < presetBtns.size(); ++k) presetBtns[k]->setToggleState (presetIdx[k] == cur, juce::dontSendNotification);
 }
 
-void JazzSynthEditor::paint (juce::Graphics& g)
+void EditorBody::paint (juce::Graphics& g)
 {
     const bool mk = ui::monkeyTheme();
     g.fillAll (ui::bg);
@@ -541,9 +552,9 @@ void JazzSynthEditor::paint (juce::Graphics& g)
             ui::drawRoundPhoto (g, ui::tierExample (tiers[k]), { cell.getX() + 4 + (34 - d) / 2, cell.getCentreY() - d / 2, d, d }, ui::tierColour (tiers[k]), 2);
             auto tr = cell.withTrimmedLeft (44);
             g.setColour (ui::text); g.setFont (juce::Font (juce::FontOptions (12.5f, juce::Font::bold)));
-            g.drawText (U (names[k]), tr.removeFromTop (19), juce::Justification::bottomLeft, false);
+            g.drawText (T (names[k]), tr.removeFromTop (19), juce::Justification::bottomLeft, false);
             g.setColour (ui::dim); g.setFont (juce::Font (juce::FontOptions (11.5f)));
-            g.drawText (ui::tierWord (tiers[k]) + U (" звук"), tr, juce::Justification::topLeft, false);
+            g.drawText (ui::tierWord (tiers[k]) + T (" звук"), tr, juce::Justification::topLeft, false);
         }
         // какая обезьяна у текущего пресета
         const int cur = proc.currentPreset();
@@ -554,8 +565,17 @@ void JazzSynthEditor::paint (juce::Graphics& g)
                 g.setColour (ui::tierColour (m->tier)); g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
                 g.drawText (ui::tierWord (m->tier), 830, 12, 50, 16, juce::Justification::centredLeft, false);
                 g.setColour (ui::dim); g.setFont (juce::Font (juce::FontOptions (11.5f)));
-                g.drawText (U ("звук"), 830, 28, 50, 16, juce::Justification::centredLeft, false);
+                g.drawText (T ("звук"), 830, 28, 50, 16, juce::Justification::centredLeft, false);
             }
+    }
+
+    {   // глобус у выбора языка
+        const juce::Rectangle<float> gl (12, 801, 18, 18);
+        g.setColour (ui::dim); 
+        g.drawEllipse (gl, 1.4f);
+        g.drawEllipse (gl.reduced (5, 0), 1.2f);
+        g.drawLine (gl.getX(), gl.getCentreY(), gl.getRight(), gl.getCentreY(), 1.2f);
+        g.drawLine (gl.getCentreX(), gl.getY(), gl.getCentreX(), gl.getBottom(), 1.2f);
     }
 
     // индикатор уровня
@@ -566,7 +586,7 @@ void JazzSynthEditor::paint (juce::Graphics& g)
     g.fillRoundedRectangle (m.withTop (m.getBottom() - m.getHeight() * lv), 3);
 }
 
-void JazzSynthEditor::resized()
+void EditorBody::resized()
 {
     themeBtn.setBounds (10, 15, 120, 28);
     title.setBounds (138, 12, 190, 34);
@@ -634,11 +654,13 @@ void JazzSynthEditor::resized()
     keyboard.setBounds (8, 710, getWidth() - 16, 82);
     keyboard.setKeyWidth ((getWidth() - 16) / 50.0f);   // 50 белых клавиш от C1 до C8
     tgLink.setBounds (getWidth() - 8 - 128, 798, 128, 24);
+    langBox.setBounds (34, 798, 150, 24);
 }
 
-void JazzSynthEditor::timerCallback()
+void EditorBody::timerCallback()
 {
     if (shownTheme != ui::monkeyTheme()) applyTheme();   // дизайн переключили в другой копии плагина
+    if (shownLang != jl::lang() && onLangChange) { shownLang = jl::lang(); onLangChange(); return; }   // и язык тоже
     const int cur = proc.currentPreset();
     if (cur != shownPreset)
     {
@@ -647,21 +669,21 @@ void JazzSynthEditor::timerCallback()
         if (juce::isPositiveAndBelow (cur, (int) proc.patches.size()))
         {
             const auto& P = proc.patches[(size_t) cur];
-            presetName.setText (P.name, juce::dontSendNotification);
+            presetName.setText (T (P.name), juce::dontSendNotification);
             if (P.cat != curCat) showCategory (P.cat);
         }
         refreshPresetButtons();
     }
     {   // крутилки: в режиме обучения кнопка подсказывает, какую ручку крутить
         const int L = proc.knobLearnSlot();
-        const auto t = L >= 0 ? U ("Крути ручку ") + juce::String (L + 1) + U (": ") + JazzSynthProcessor::knobName (L)
-                              : U ("Крутилки MIDI (") + juce::String (proc.knobCount()) + U (")");
+        const auto t = L >= 0 ? T ("Крути ручку ") + juce::String (L + 1) + T (": ") + JazzSynthProcessor::knobName (L)
+                              : T ("Крутилки MIDI (") + juce::String (proc.knobCount()) + T (")");
         if (knobBtn.getButtonText() != t) knobBtn.setButtonText (t);
         knobBtn.setToggleState (L >= 0, juce::dontSendNotification);
-        knobBtn.setTooltip (U ("Нажми и крути по очереди ручки на MIDI-клавиатуре: 1-я станет «Реверб», 2-я «Эхо» и т.д. ")
-                            + U ("Без настройки новые ручки подключаются сами. Shift+клик — сбросить.\n") + proc.knobSummary());
+        knobBtn.setTooltip (T ("Нажми и крути по очереди ручки на MIDI-клавиатуре: 1-я станет «Реверб», 2-я «Эхо» и т.д. ")
+                            + T ("Без настройки новые ручки подключаются сами. Shift+клик — сбросить.\n") + proc.knobSummary());
     }
-    if (hInfo.isVisible()) hInfo.setText (U ("Звучит в: ") + proc.harmonyText(), juce::dontSendNotification);
+    if (hInfo.isVisible()) hInfo.setText (T ("Звучит в: ") + proc.harmonyText(), juce::dontSendNotification);
     meter = juce::jmax (proc.outLevelDb(), meter - 3.0f);
     repaint (1140, 0, 40, 58);
     for (auto* c : cards) c->repaint();
@@ -671,19 +693,37 @@ void JazzSynthEditor::timerCallback()
     juce::String s;
     const bool on = proc.apvts.getRawParameterValue ("auto")->load() > 0.5f;
     if (! on)
-        s << U ("Нажми кнопку в каждой копии плагина в проекте FL Studio — они договорятся между собой: ")
-          << U ("бас получит низ, соло — середину и верх, пэды отойдут на второй план, громкость выровняется сама, ")
-          << U ("а лимитер не даст перегрузить мастер.\n");
+        s << T ("Нажми кнопку в каждой копии плагина в проекте FL Studio — они договорятся между собой: ")
+          << T ("бас получит низ, соло — середину и верх, пэды отойдут на второй план, громкость выровняется сама, ")
+          << T ("а лимитер не даст перегрузить мастер.\n");
     int shown = 0;
     for (auto& m : list)
     {
-        if (shown++ >= 6) { s << U ("…\n"); break; }
-        s << (m.self ? U ("▶ ") : U ("   ")) << "#" << m.number << " " << m.name << U (" — ") << U (jl::roleName (m.role));
-        if (! m.on) s << U (": не участвует");
-        else if (! m.heard || m.levelDb < -80) s << U (": ждёт звука");
-        else s << U (": уровень ") << juce::String (m.levelDb, 1) << U (" дБ, поправка ") << (m.gainDb >= 0 ? "+" : "") << juce::String (m.gainDb, 1)
-               << U (" дБ, частоты ") << juce::String (juce::roundToInt (m.hp)) << "–" << (m.lp >= 20000 ? U ("20к") : juce::String (juce::roundToInt (m.lp))) << U (" Гц");
+        if (shown++ >= 6) { s << T ("…\n"); break; }
+        s << (m.self ? T ("▶ ") : T ("   ")) << "#" << m.number << " " << T (m.name) << T (" — ") << T (jl::roleName (m.role));
+        if (! m.on) s << T (": не участвует");
+        else if (! m.heard || m.levelDb < -80) s << T (": ждёт звука");
+        else s << T (": уровень ") << juce::String (m.levelDb, 1) << T (" дБ, поправка ") << (m.gainDb >= 0 ? "+" : "") << juce::String (m.gainDb, 1)
+               << T (" дБ, частоты ") << juce::String (juce::roundToInt (m.hp)) << "–" << (m.lp >= 20000 ? T ("20к") : juce::String (juce::roundToInt (m.lp))) << T (" Гц");
         s << "\n";
     }
     autoInfo.setText (s, juce::dontSendNotification);
 }
+
+// ---------------------------------------------------------------------
+JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p) : AudioProcessorEditor (p), proc (p) { rebuild(); }
+
+void JazzSynthEditor::rebuild()
+{
+    body.reset();
+    body = std::make_unique<EditorBody> (proc);
+    juce::Component::SafePointer<JazzSynthEditor> self (this);
+    body->onLangChange = [self] {
+        juce::MessageManager::callAsync ([self] { if (auto* e = self.getComponent()) e->rebuild(); });
+    };
+    addAndMakeVisible (*body);
+    setSize (body->getWidth(), body->getHeight());
+    body->setBounds (getLocalBounds());
+}
+
+void JazzSynthEditor::resized() { if (body != nullptr) body->setBounds (getLocalBounds()); }

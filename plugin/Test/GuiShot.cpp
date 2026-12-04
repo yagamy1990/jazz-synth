@@ -9,7 +9,9 @@ int main (int argc, char** argv)
     proc.prepareToPlay (48000, 256);
     if (argc >= 3) proc.setPreset (juce::String (argv[2]).getIntValue());
     if (argc >= 4 && juce::String (argv[3]) == "1") proc.setParam ("auto", 1.0f);
-    ui::setMonkeyTheme (argc >= 5 && juce::String (argv[4]) == "monkey", false);   // 4-й аргумент monkey — снимок в дизайне «Обезьяны»
+    ui::setMonkeyTheme (argc >= 5 && juce::String (argv[4]) == "monkey", false);
+    if (argc >= 6)   // 5-й аргумент — язык интерфейса: ru, en, zh…
+        for (int i = 0; i < jl::kNumLangs; ++i) if (juce::String (argv[5]) == jl::kLangCodes[i]) jl::setLang (i, false);   // 4-й аргумент monkey — снимок в дизайне «Обезьяны»
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     juce::MessageManager::getInstance()->runDispatchLoopUntil (500);

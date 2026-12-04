@@ -18,11 +18,11 @@
 | `JazzLesson-1.6.0-Windows-x64.zip` | Windows 10 и 11 |
 | `JazzLesson-1.6.0-Mac-Catalina.zip` | macOS 10.15 Catalina и новее, Intel и Apple Silicon |
 | `JazzLesson-Windows-1.6.0\Jazz Lesson\Jazz Lesson.exe` | уже распакованная версия для этого компьютера |
-| `JazzLessonSynth-1.3.2-FL-Studio-VST3-Windows-x64.zip` | плагин для FL Studio 21 (см. ниже) |
+| `JazzLessonSynth-1.3.3-FL-Studio-VST3-Windows-x64.zip` | плагин для FL Studio 21 (см. ниже) |
 | `JazzSynth-1.5.1-Mac-Catalina.zip` | **Jazz Synth** — отдельная программа-синтезатор для macOS 10.15 Catalina и новее (см. ниже) |
 | `JazzSynth-1.5.1-Windows-x64.zip`, `JazzSynth-Windows-1.5.1\Jazz Synth\Jazz Synth.exe` | тот же синтезатор для Windows |
 
-Архивы прошлых версий (Jazz Lesson 1.1.0–1.5.0, Jazz Synth 1.0.0–1.5.0, плагин 1.0.0–1.3.1) — старые сборки, их можно удалить.
+Архивы прошлых версий (Jazz Lesson 1.1.0–1.5.0, Jazz Synth 1.0.0–1.5.0, плагин 1.0.0–1.3.2) — старые сборки, их можно удалить.
 
 **Windows.** Распакуй архив и запусти `Jazz Lesson.exe`. Если появится окно «Система Windows защитила
 ваш компьютер», нажми «Подробнее» → «Выполнить в любом случае».
@@ -83,7 +83,7 @@
 
 ## Плагин для FL Studio 21
 
-`dist\JazzLessonSynth-1.3.2-FL-Studio-VST3-Windows-x64.zip` — тот же синтезатор в виде VST3-инструмента:
+`dist\JazzLessonSynth-1.3.3-FL-Studio-VST3-Windows-x64.zip` — тот же синтезатор в виде VST3-инструмента:
 77 пресетов (джазовые, саб и басы, 8-бит, синтвейв, эксперимент, космос), 13 эффектов со сценами и кубиком,
 автоматизация всех ручек и автомастеринг между копиями плагина в проекте.
 
@@ -151,7 +151,9 @@
 - Ноты «До Ре Ми» на других языках пишутся латиницей: Do Re Mi.
 
 Перевод устроен просто: `i18n.js` следит за страницей и заменяет русский текст по словарю `i18n_data.js`
-(строка → 11 языков); английские уроки — в `lessons_en.js`. Плагин для FL Studio пока только на русском.
+(строка → 11 языков); английские уроки — в `lessons_en.js`. Плагин для FL Studio переводится тем же словарём: `python tools/gen_plugin_i18n.py`
+собирает `plugin/Source/I18nData.h` (строки только плагина — в `plugin/i18n_plugin.tsv`);
+язык выбирается списком с глобусом слева внизу окна плагина и общий для всех его копий.
 
 ## Рекламный ролик
 

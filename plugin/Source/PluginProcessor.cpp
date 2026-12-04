@@ -46,31 +46,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout JazzSynthProcessor::createLa
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout L;
     StringArray names;
-    for (auto& p : patches) names.add (p.name);
+    for (auto& p : patches) names.add (T (p.name));
     int def = 0;
     for (int i = 0; i < (int) patches.size(); ++i) if (patches[(size_t) i].id == "k_ep") def = i;
-    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "preset", 1 }, U ("Пресет"), names, def));
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "volume", 1 }, U ("Громкость"), NormalisableRange<float> (-30, 6, 0.1f), 0.0f,
-                                                  AudioParameterFloatAttributes().withLabel (U ("дБ"))));
-    L.add (std::make_unique<AudioParameterInt> (ParameterID { "octave", 1 }, U ("Октава"), -3, 3, 0));
+    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "preset", 1 }, T ("Пресет"), names, def));
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "volume", 1 }, T ("Громкость"), NormalisableRange<float> (-30, 6, 0.1f), 0.0f,
+                                                  AudioParameterFloatAttributes().withLabel (T ("дБ"))));
+    L.add (std::make_unique<AudioParameterInt> (ParameterID { "octave", 1 }, T ("Октава"), -3, 3, 0));
     auto mulRange = [] { NormalisableRange<float> r (0.25f, 4.0f, 0.01f); r.setSkewForCentre (1.0f); return r; };
-    auto mulAttr = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return U ("×") + String (v, 2); });
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "attack", 1 }, U ("Атака"), mulRange(), 1.0f, mulAttr));
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "release", 1 }, U ("Затухание"), mulRange(), 1.0f, mulAttr));
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "bright", 1 }, U ("Яркость"), NormalisableRange<float> (-3, 3, 0.01f), 0.0f,
-                                                  AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + U (" окт"); })));
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "reso", 1 }, U ("Резонанс"), mulRange(), 1.0f, mulAttr));
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "glide", 1 }, U ("Глайд"), NormalisableRange<float> (0, 0.5f, 0.005f), 0.0f,
-                                                  AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 1000)) + U (" мс"); })));
-    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "vibrato", 1 }, U ("Вибрато"), NormalisableRange<float> (0, 60, 1), 0.0f,
-                                                  AudioParameterFloatAttributes().withLabel (U ("цент"))));
-    L.add (std::make_unique<AudioParameterBool> (ParameterID { "auto", 1 }, U ("Автомастеринг"), false));
-    StringArray roles; for (auto* r : kRoleChoices) roles.add (U (r));
-    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "role", 1 }, U ("Роль в миксе"), roles, 0));
-    StringArray keys { U ("Авто") }; for (auto* k : kKeyNames) keys.add (k);
-    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "hkey", 1 }, U ("Тональность"), keys, 0));
-    StringArray scales; for (auto& s : kHScales) scales.add (U (s.name));
-    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "hscale", 1 }, U ("Лад"), scales, 0));
+    auto mulAttr = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return T ("×") + String (v, 2); });
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "attack", 1 }, T ("Атака"), mulRange(), 1.0f, mulAttr));
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "release", 1 }, T ("Затухание"), mulRange(), 1.0f, mulAttr));
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "bright", 1 }, T ("Яркость"), NormalisableRange<float> (-3, 3, 0.01f), 0.0f,
+                                                  AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + T (" окт"); })));
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "reso", 1 }, T ("Резонанс"), mulRange(), 1.0f, mulAttr));
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "glide", 1 }, T ("Глайд"), NormalisableRange<float> (0, 0.5f, 0.005f), 0.0f,
+                                                  AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 1000)) + T (" мс"); })));
+    L.add (std::make_unique<AudioParameterFloat> (ParameterID { "vibrato", 1 }, T ("Вибрато"), NormalisableRange<float> (0, 60, 1), 0.0f,
+                                                  AudioParameterFloatAttributes().withLabel (T ("цент"))));
+    L.add (std::make_unique<AudioParameterBool> (ParameterID { "auto", 1 }, T ("Автомастеринг"), false));
+    StringArray roles; for (auto* r : kRoleChoices) roles.add (T (r));
+    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "role", 1 }, T ("Роль в миксе"), roles, 0));
+    StringArray keys { T ("Авто") }; for (auto* k : kKeyNames) keys.add (k);
+    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "hkey", 1 }, T ("Тональность"), keys, 0));
+    StringArray scales; for (auto& s : kHScales) scales.add (T (s.name));
+    L.add (std::make_unique<AudioParameterChoice> (ParameterID { "hscale", 1 }, T ("Лад"), scales, 0));
 
     // эффекты: значения по умолчанию — FX_DEFAULT из app.js
     const auto fxData = JSON::parse (String::fromUTF8 (BinaryData::fxdata_json, BinaryData::fxdata_jsonSize));
@@ -78,17 +78,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout JazzSynthProcessor::createLa
     for (auto& F : fxDefs())
     {
         const auto d = defs[F.id];
-        auto group = std::make_unique<AudioProcessorParameterGroup> (F.id, U (F.name), "|");
-        group->addChild (std::make_unique<AudioParameterBool> (ParameterID { pid (F.id, "on"), 1 }, U (F.name) + U (": вкл"), (bool) d["on"]));
+        auto group = std::make_unique<AudioProcessorParameterGroup> (F.id, T (F.name), "|");
+        group->addChild (std::make_unique<AudioParameterBool> (ParameterID { pid (F.id, "on"), 1 }, T (F.name) + T (": вкл"), (bool) d["on"]));
         for (auto& P : F.p)
         {
-            const String id = pid (F.id, P.key), name = U (F.name) + ": " + U (P.label);
+            const String id = pid (F.id, P.key), name = T (F.name) + ": " + T (P.label);
             if (P.kind == K_BOOL)
                 group->addChild (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, (bool) d[P.key]));
             else if (P.kind == K_CHOICE)
             {
                 StringArray opts; int di = 0;
-                for (size_t k = 0; k < P.opts.size(); ++k) { opts.add (U (P.opts[k].second)); if (U (P.opts[k].first) == d[P.key].toString()) di = (int) k; }
+                for (size_t k = 0; k < P.opts.size(); ++k) { opts.add (T (P.opts[k].second)); if (U (P.opts[k].first) == d[P.key].toString()) di = (int) k; }
                 group->addChild (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, opts, di));
             }
             else
@@ -113,7 +113,7 @@ JazzSynthProcessor::JazzSynthProcessor()
 {
     fxData = juce::JSON::parse (juce::String::fromUTF8 (BinaryData::fxdata_json, BinaryData::fxdata_jsonSize));
     if (auto* sc = fxData["scenes"].getDynamicObject())
-        for (auto& p : sc->getProperties()) { sceneIds.add (p.name.toString()); sceneNames.add (p.value["name"].toString()); }
+        for (auto& p : sc->getProperties()) { sceneIds.add (p.name.toString()); sceneNames.add (p.value["name"].toString()); }   // имя сцены переводит редактор
     fx.bind (apvts);
     pPreset = apvts.getRawParameterValue ("preset"); pVolume = apvts.getRawParameterValue ("volume");
     pAttack = apvts.getRawParameterValue ("attack"); pRelease = apvts.getRawParameterValue ("release");
@@ -186,8 +186,8 @@ std::vector<int> JazzSynthProcessor::harmonyPcs (int mode) const
 juce::String JazzSynthProcessor::harmonyText() const
 {
     const auto& S = kHScales[juce::jlimit (0, 5, juce::roundToInt (pHScale->load()))];
-    juce::String s = juce::String (kKeyNames[harmonyRoot()]) + " " + U (S.name);
-    if (juce::roundToInt (pHKey->load()) <= 0) s << U ("\n(тональность найдена по твоей игре)");
+    juce::String s = juce::String (kKeyNames[harmonyRoot()]) + " " + T (S.name);
+    if (juce::roundToInt (pHKey->load()) <= 0) s << T ("\n(тональность найдена по твоей игре)");
     return s;
 }
 
@@ -318,7 +318,7 @@ void JazzSynthProcessor::handleMidi (const juce::MidiMessage& m)
 juce::String JazzSynthProcessor::knobName (int i)
 {
     static const char* n[] = { "Реверб", "Эхо", "Хорус", "Фильтр", "Перегруз", "8-бит", "Фейзер", "Громкость" };
-    return juce::isPositiveAndBelow (i, NKNOB) ? juce::String::fromUTF8 (n[i]) : juce::String();
+    return juce::isPositiveAndBelow (i, NKNOB) ? T (n[i]) : juce::String();
 }
 static bool knobSkip (int cc)
 {
