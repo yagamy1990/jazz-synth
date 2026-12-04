@@ -1,0 +1,7 @@
+{
+  "name": "jazz-synth-promo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Renders the 20-second English promo video of Jazz Synth (see main.js)",
+  "main": "main.js"
+}

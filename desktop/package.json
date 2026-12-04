@@ -1,0 +1,8 @@
+{
+  "name": "jazz-lesson",
+  "productName": "Jazz Lesson",
+  "version": "1.6.0",
+  "description": "Джазовая импровизация с нуля на MIDI-клавиатуре",
+  "main": "main.js",
+  "private": true
+}

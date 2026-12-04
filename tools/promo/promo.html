@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jazz Synth — showreel</title>
+<style>html, body { margin: 0; background: #000; overflow: hidden; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Рекламный ролик Jazz Synth: яркий моушн-шоурил, 20 с, 1920×1080, английский.
+// Кадр рисует renderFrame(t), t — секунды. Снимки программы и громкость музыки по кадрам
+// приходят из tools/promo/main.js через init(base, meta). Сцены сменяются ровно на тактах музыки
+// (tools/promo/music.py: 86 BPM, такт 2,79 с), бочка и снейр известны по аранжировке — графика бьёт в долю.
+'use strict';
+window.onerror = (m, f, l) => { window.__err = (window.__err || '') + m + ' @' + l + '; '; };
+const W = 1920, H = 1080, FPS = 30;
+const BPM = 86, BEAT = 60 / BPM, BAR = 4 * BEAT;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const IMG = {};
+let META = {};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const easeOut = k => 1 - Math.pow(1 - k, 3);
+const easeOut5 = k => 1 - Math.pow(1 - k, 5);
+const easeIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const back = (k, s = 1.9) => (k <= 0 ? 0 : 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2));
+const elastic = k => (k <= 0 ? 0 : k >= 1 ? 1 : Math.pow(2, -10 * k) * Math.sin((k * 10 - 0.75) * (2 * Math.PI / 3)) + 1);
+function rnd(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+// ---------- ритм музыки: бочка, снейр, хэты (как в music.py) ----------
+const swing = b => { const f = b - Math.floor(b); return Math.abs(f - 0.5) < 1e-6 ? Math.floor(b) + 0.58 : b; };
+const KICK = [], SNARE = [], HAT = [];
+for (let bar = 1; bar < 7; bar++) {
+  for (const b of (bar % 2 ? [0, 1.5, 2.5] : [0, 1.75, 2.5])) KICK.push(bar * BAR + swing(b) * BEAT);
+  for (const b of [1, 3]) SNARE.push(bar * BAR + b * BEAT + 0.012);
+  for (let k = 0; k < 8; k++) HAT.push(bar * BAR + swing(k * 0.5) * BEAT);
+}
+KICK.push(7 * BAR);
+const INTRO = [0, swing(2.5) * BEAT];  // во вступлении барабанов нет — «бьют» удары аккордов
+function env(list, t, d = 9) { let v = 0; for (const x of list) if (x <= t) v = Math.max(v, Math.exp(-(t - x) * d)); return v; }
+const kick = t => Math.max(env(KICK, t, 8), t < BAR ? 0.6 * env(INTRO, t, 5) : 0);
+const snare = t => env(SNARE, t, 10);
+const hat = t => env(HAT, t, 16);
+function level(t) {  // громкость музыки 0…1 из music.wav (по кадрам)
+  const a = META.audio; if (!a || !a.length) return 0.5 + 0.3 * kick(t);
+  return a[clamp(Math.round(t * FPS), 0, a.length - 1)][0];
+}
+
+// ---------- палитры сцен ----------
+const PAL = {
+  title: { bg: ['#ff3d7f', '#8b3dff', '#2f6bff'], acc: '#ffe14d', ink: '#1d0942', alt: '#2ee6c8' },
+  synth: { bg: ['#ff9500', '#ff4d6d', '#ff2e9a'], acc: '#ffffff', ink: '#4a0b2e', alt: '#2ee6c8', st: '#ffe14d' },
+  fx: { bg: ['#00d4c8', '#0f8bff', '#3b2cff'], acc: '#ffe14d', ink: '#081a5c', alt: '#ff4fa3' },
+  knobs: { bg: ['#a12bff', '#e02bd6', '#ff3f8e'], acc: '#3dffb0', ink: '#2c0650', alt: '#ffe14d' },
+  kids: { bg: ['#ffe03d', '#ffb21f', '#ff7a1a'], acc: '#ff2e63', ink: '#4a1d00', alt: '#2fb5ff' },
+  lessons: { bg: ['#17e07c', '#00c2b8', '#0aa2ff'], acc: '#ffe14d', ink: '#06314a', alt: '#ff4fa3' },
+  plugin: { bg: ['#ff8a2b', '#ff4f3d', '#ff2f75'], acc: '#ffe14d', ink: '#4a0a14', alt: '#2ee6c8' },
+};
+PAL.outro = PAL.title;
+
+// ---------- картинки ----------
+function loadImg(name, src) {
+  return new Promise(res => { const im = new Image(); im.onload = () => { IMG[name] = im; res(); }; im.onerror = () => res(); im.src = src; });
+}
+let NOISE = null, DOTS = null;
+window.init = async (base, meta) => {
+  META = meta || {};
+  if (META.beats) {  // точные времена ударов из music.py (там есть паузы перед переходами)
+    for (const [arr, k] of [[KICK, 'kick'], [SNARE, 'snare'], [HAT, 'hat']]) { arr.length = 0; arr.push(...META.beats[k]); }
+  }
+  await Promise.all([
+    ...['synth', 'editor', 'knobs', 'monkey', 'lesson', 'plugin'].map(n => loadImg(n, base + n + '.png')),
+    loadImg('mBig', '../../img/monkeys/big_01.jpg'), loadImg('mMid', '../../img/monkeys/mid_04.jpg'), loadImg('mSmall', '../../img/monkeys/small_03.jpg'),
+  ]);
+  await document.fonts.ready;
+  // зерно плёнки и точечная сетка — один раз
+  NOISE = document.createElement('canvas'); NOISE.width = NOISE.height = 384;
+  const nc = NOISE.getContext('2d'), id = nc.createImageData(384, 384), r = rnd(7);
+  for (let i = 0; i < id.data.length; i += 4) { const v = r() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+  nc.putImageData(id, 0, 0);
+  DOTS = document.createElement('canvas'); DOTS.width = DOTS.height = 44;
+  const dc = DOTS.getContext('2d'); dc.fillStyle = 'rgba(255,255,255,.22)'; dc.beginPath(); dc.arc(22, 22, 2.6, 0, 7); dc.fill();
+  return Object.keys(IMG);
+};
+
+// ---------- рисование ----------
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+const font = (size, w = 900, it = false) => `${it ? 'italic ' : ''}${w} ${size}px ${FONT}`;
+function tw(s, size, w = 900, it = false) { g.font = font(size, w, it); return g.measureText(s).width; }
+function text(s, x, y, size, color, opt = {}) {
+  g.save(); g.font = font(size, opt.w || 900, opt.it); g.fillStyle = color; g.textAlign = opt.align || 'left'; g.textBaseline = opt.base || 'alphabetic';
+  if (opt.alpha != null) g.globalAlpha *= opt.alpha;
+  g.fillText(s, x, y); g.restore();
+}
+
+// крупный текст: буквы по очереди выезжают снизу из-под маски, с объёмной «выдавленной» тенью
+function kinetic(s, x, y, size, lt, t0, opt = {}) {
+  const it = opt.it !== false, maxW = opt.maxW || 1e9;
+  let sz = size; const w0 = tw(s, sz, 900, it); if (w0 > maxW) sz = size * maxW / w0;
+  const wTot = tw(s, sz, 900, it), x0 = opt.align === 'center' ? x - wTot / 2 : opt.align === 'right' ? x - wTot : x;
+  const depth = opt.depth == null ? Math.round(sz * 0.075) : opt.depth, st = opt.stagger || 0.035, dur = opt.dur || 0.42;
+  if (lt < t0 - 0.01) return wTot;
+  g.save();
+  g.beginPath(); g.rect(x0 - 40, y - sz * 1.05, wTot + depth + 120, sz * 1.32 + depth); g.clip();
+  g.font = font(sz, 900, it);
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]; if (ch === ' ') continue;
+    const k = easeOut5(seg(lt, t0 + i * st, t0 + i * st + dur));
+    if (k <= 0) continue;
+    const cx = x0 + g.measureText(s.slice(0, i)).width, cy = y + (1 - k) * sz * 1.15;
+    const bump = opt.punch ? opt.punch * sz * 0.04 : 0;
+    if (depth > 0) {
+      g.fillStyle = opt.shadow || '#000';
+      for (let d = depth; d >= 1; d -= 1) g.fillText(ch, cx + d * 0.75, cy + d * 0.75 - bump);
+    }
+    g.fillStyle = opt.color || '#fff';
+    g.fillText(ch, cx, cy - bump);
+    if (opt.outline) { g.lineWidth = 3; g.strokeStyle = opt.outline; g.strokeText(ch, cx, cy - bump); }
+  }
+  g.restore();
+  return wTot;
+}
+
+// наклейка: скруглённая плашка с толстой обводкой и жёсткой тенью; выпрыгивает с перелётом
+function sticker(label, x, y, size, k, opt = {}) {
+  if (k <= 0) return 0;
+  const pad = size * 0.62, w = tw(label, size, 900, opt.it) + pad * 2 + (opt.icon ? size * 1.05 : 0), h = size * 1.75, lw = Math.max(4, size * 0.12);
+  const sc = back(k), rot = (opt.rot || 0) + (1 - easeOut(k)) * 0.5;
+  const ax = opt.align === 'center' ? x : x + w / 2;
+  g.save(); g.translate(ax, y + h / 2); g.rotate(rot); g.scale(sc, sc); g.translate(-w / 2, -h / 2);
+  rr(lw * 2 + 4, lw * 2 + 4, w, h, opt.square ? 14 : h / 2); g.fillStyle = opt.shadow || '#120826'; g.fill();
+  rr(0, 0, w, h, opt.square ? 14 : h / 2); g.fillStyle = opt.bg || '#fff'; g.fill();
+  g.lineWidth = lw; g.strokeStyle = opt.border || '#120826'; g.stroke();
+  let tx = pad;
+  if (opt.icon) { iconDraw(opt.icon, tx + size * 0.4, h / 2, size * 0.42, opt.iconColor || opt.color || '#120826'); tx += size * 1.05; }
+  g.font = font(size, 900, opt.it); g.fillStyle = opt.color || '#120826'; g.textBaseline = 'middle'; g.fillText(label, tx, h / 2 + size * 0.04);
+  g.restore();
+  return w;
+}
+function iconDraw(kind, x, y, r, col) {
+  g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = r * 0.32; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (kind === 'check') { g.beginPath(); g.moveTo(x - r * 0.75, y); g.lineTo(x - r * 0.15, y + r * 0.6); g.lineTo(x + r * 0.85, y - r * 0.6); g.stroke(); }
+  else if (kind === 'note') { g.beginPath(); g.ellipse(x - r * 0.35, y + r * 0.55, r * 0.42, r * 0.32, -0.4, 0, 7); g.fill(); g.lineWidth = r * 0.22; g.beginPath(); g.moveTo(x + r * 0.05, y + r * 0.5); g.lineTo(x + r * 0.05, y - r * 0.9); g.lineTo(x + r * 0.75, y - r * 0.55); g.stroke(); }
+  else if (kind === 'bolt') { g.beginPath(); g.moveTo(x + r * 0.2, y - r); g.lineTo(x - r * 0.6, y + r * 0.15); g.lineTo(x, y + r * 0.15); g.lineTo(x - r * 0.2, y + r); g.lineTo(x + r * 0.6, y - r * 0.15); g.lineTo(x, y - r * 0.15); g.closePath(); g.fill(); }
+  else if (kind === 'star') { star(x, y, r, r * 0.45, 5); g.fill(); }
+  else if (kind === 'heart') { g.beginPath(); g.moveTo(x, y + r * 0.8); g.bezierCurveTo(x - r * 1.4, y - r * 0.1, x - r * 0.6, y - r * 1.1, x, y - r * 0.35); g.bezierCurveTo(x + r * 0.6, y - r * 1.1, x + r * 1.4, y - r * 0.1, x, y + r * 0.8); g.fill(); }
+  g.restore();
+}
+function star(x, y, R, r, n) {
+  g.beginPath();
+  for (let i = 0; i < n * 2; i++) { const a = -Math.PI / 2 + i * Math.PI / n, q = i % 2 ? r : R; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  g.closePath();
+}
+
+// снимок программы в белой рамке «карточки», с наклоном и мягкой тенью; влетает по k
+function card(name, cx, cy, w, opt = {}) {
+  const im = IMG[name]; if (!im) return 0;
+  const src = opt.src || [0, 0, im.width, im.height], h = w * src[3] / src[2], k = opt.k == null ? 1 : opt.k;
+  if (k <= 0) return h;
+  const e = easeOut5(k), fl = opt.float == null ? 1 : opt.float, lt = opt.lt || 0;
+  const dx = (1 - e) * (opt.fromX || 0), dy = (1 - e) * (opt.fromY == null ? 700 : opt.fromY) + Math.sin(lt * 1.6 + (opt.ph || 0)) * 10 * fl;
+  const rot = (opt.rot || 0) + (1 - e) * (opt.fromRot || 0.25) + Math.sin(lt * 1.1 + (opt.ph || 0)) * 0.008 * fl;
+  const sc = (opt.scale || 1) * (1 + (opt.punch || 0) * 0.012);
+  g.save(); g.translate(cx + dx, cy + dy); g.rotate(rot); g.scale(sc, sc);
+  const b = opt.bezel == null ? 10 : opt.bezel;
+  g.shadowColor = 'rgba(25,0,45,.45)'; g.shadowBlur = 80; g.shadowOffsetX = 20; g.shadowOffsetY = 40;
+  rr(-w / 2 - b, -h / 2 - b, w + 2 * b, h + 2 * b, 26 + b); g.fillStyle = opt.frame || '#fff'; g.fill();
+  g.shadowColor = 'transparent';
+  rr(-w / 2, -h / 2, w, h, 20); g.save(); g.clip();
+  if (opt.filter) g.filter = opt.filter;
+  g.drawImage(im, src[0], src[1], src[2], src[3], -w / 2, -h / 2, w, h);
+  g.filter = 'none';
+  if (opt.tint) { g.fillStyle = opt.tint; g.fillRect(-w / 2, -h / 2, w, h); }
+  // блик стекла проходит по карточке
+  const sh = seg(lt, opt.shine || 0.5, (opt.shine || 0.5) + 0.9);
+  if (sh > 0 && sh < 1) {
+    const x = lerp(-w, w, easeIO(sh));
+    const gr = g.createLinearGradient(x - 160, 0, x + 160, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.save(); g.transform(1, 0, -0.35, 1, 0, 0); g.fillRect(-w, -h / 2, w * 2.5, h); g.restore();
+  }
+  g.restore();
+  g.restore();
+  return h;
+}
+
+// фон сцены: насыщенный градиент, мягкие пятна света, точечная сетка, бегущий контурный текст
+function bg(p, lt, T, opt = {}) {
+  const a = 0.7 + lt * 0.12 + (opt.ang || 0), cx = W / 2, cy = H / 2, R = 1200;
+  const gr = g.createLinearGradient(cx - Math.cos(a) * R, cy - Math.sin(a) * R, cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+  p.bg.forEach((c, i) => gr.addColorStop(i / (p.bg.length - 1), c));
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const blob = (x, y, r, col) => {
+    const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, col); q.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  };
+  const kk = kick(T);
+  blob(W * 0.78 + Math.sin(lt * 0.9) * 140, H * 0.22 + Math.cos(lt * 0.7) * 80, 700 + kk * 80, `rgba(255,255,255,${0.22 + 0.08 * kk})`);
+  blob(W * 0.15 + Math.cos(lt * 0.6) * 120, H * 0.85 + Math.sin(lt * 0.8) * 60, 760, 'rgba(255,255,255,.12)');
+  if (DOTS) {
+    g.save(); g.globalAlpha = 0.55; g.fillStyle = g.createPattern(DOTS, 'repeat');
+    const o = (lt * 26) % 44; g.translate(o, -o); g.fillRect(-60, -60, W + 120, H + 120); g.restore();
+  }
+  if (opt.marquee) marquee(opt.marquee, opt.my || 560, opt.ms || 330, lt, opt.mspeed || 160, opt.malpha || 0.22);
+}
+function marquee(s, y, size, lt, speed, alpha) {
+  g.save(); g.font = font(size, 900, true); g.lineWidth = 3; g.strokeStyle = `rgba(255,255,255,${alpha})`;
+  const w = g.measureText(s).width, off = -((lt * speed) % w);
+  for (let x = off - w; x < W + w; x += w) g.strokeText(s, x, y);
+  g.restore();
+}
+
+// декоративные фигуры: кольца, плюсы, звёзды, «зигзаги», полукруги — выпрыгивают и плавают
+function deco(list, lt, p, T) {
+  const kk = kick(T);
+  for (const [type, x, y, s, ci, d, spin] of list) {
+    const k = seg(lt, d, d + 0.45); if (k <= 0) continue;
+    const sc = back(k) * (1 + 0.1 * kk), col = [p.acc, '#fff', p.alt, p.ink][ci];
+    g.save(); g.translate(x + Math.sin(lt * 1.3 + x) * 14, y + Math.cos(lt * 1.1 + y) * 14); g.rotate((spin || 0.6) * lt + x); g.scale(sc, sc);
+    g.fillStyle = col; g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+    if (type === 'ring') { g.lineWidth = s * 0.22; g.beginPath(); g.arc(0, 0, s, 0, 7); g.stroke(); }
+    else if (type === 'dot') { g.beginPath(); g.arc(0, 0, s, 0, 7); g.fill(); }
+    else if (type === 'plus') { g.lineWidth = s * 0.38; g.beginPath(); g.moveTo(-s, 0); g.lineTo(s, 0); g.moveTo(0, -s); g.lineTo(0, s); g.stroke(); }
+    else if (type === 'star') { star(0, 0, s, s * 0.45, 5); g.fill(); }
+    else if (type === 'tri') { g.lineWidth = s * 0.2; g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.87, s * 0.5); g.lineTo(-s * 0.87, s * 0.5); g.closePath(); g.stroke(); }
+    else if (type === 'half') { g.beginPath(); g.arc(0, 0, s, 0, Math.PI); g.closePath(); g.fill(); }
+    else if (type === 'squig') {
+      g.lineWidth = s * 0.2; g.beginPath();
+      for (let i = 0; i <= 24; i++) { const u = i / 24; g.lineTo(-s * 1.6 + u * s * 3.2, Math.sin(u * Math.PI * 4 + lt * 6) * s * 0.35); }
+      g.stroke();
+    }
+    g.restore();
+  }
+}
+
+// большие пульсирующие кольца под бочку
+function rings(x, y, r0, lt, T, col = 'rgba(255,255,255,.5)') {
+  g.save(); g.strokeStyle = col;
+  for (const t0 of KICK) {
+    const d = T - t0; if (d < 0 || d > 1.2) continue;
+    const k = d / 1.2; g.globalAlpha = (1 - k) * 0.8; g.lineWidth = 10 * (1 - k) + 1;
+    g.beginPath(); g.arc(x, y, r0 + easeOut(k) * 520, 0, 7); g.stroke();
+  }
+  g.restore();
+}
+
+// конфетти: детерминированные частицы, вылетают из «пушек»
+function confetti(t0, lt, cols, seed, n = 180) {
+  const d = lt - t0; if (d <= 0) return;
+  const r = rnd(seed);
+  for (let i = 0; i < n; i++) {
+    const side = i % 2, x0 = side ? W + 30 : -30, y0 = H * (0.75 + r() * 0.25);
+    const vx = (side ? -1 : 1) * (500 + r() * 1300), vy = -(900 + r() * 1100), sp = (r() - 0.5) * 18, del = r() * 0.25;
+    const tt = d - del; if (tt <= 0) { r(); r(); continue; }
+    const drag = Math.exp(-tt * 1.2), x = x0 + vx * (1 - drag) / 1.2, y = y0 + vy * (1 - drag) / 1.2 + 900 * tt * tt * 0.5;
+    const c = cols[Math.floor(r() * cols.length)], shape = r();
+    g.save(); g.translate(x, y); g.rotate(sp * tt); g.scale(1, Math.cos(tt * (6 + i % 5)));
+    g.fillStyle = c;
+    if (shape < 0.6) g.fillRect(-9, -15, 18, 30); else { g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill(); }
+    g.restore();
+  }
+}
+
+// крутилка (как в окне «Крутилки»)
+function knob(x, y, r, ang, p, label, cc, k, lt) {
+  if (k <= 0) return;
+  const sc = back(k);
+  g.save(); g.translate(x, y); g.scale(sc, sc);
+  g.fillStyle = p.ink; g.beginPath(); g.arc(8, 10, r * 1.18, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, r * 1.18, 0, 7); g.fill();
+  g.lineWidth = 6; g.strokeStyle = p.ink; g.stroke();
+  g.lineCap = 'round'; g.lineWidth = r * 0.2;
+  g.strokeStyle = 'rgba(44,6,80,.15)'; g.beginPath(); g.arc(0, 0, r * 0.88, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
+  g.strokeStyle = p.acc; g.beginPath(); g.arc(0, 0, r * 0.88, Math.PI * 0.75, Math.PI * 0.75 + ang); g.stroke();
+  g.fillStyle = p.ink; g.beginPath(); g.arc(0, 0, r * 0.62, 0, 7); g.fill();
+  const a = Math.PI * 0.75 + ang;
+  g.strokeStyle = '#fff'; g.lineWidth = r * 0.12; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.15, Math.sin(a) * r * 0.15); g.lineTo(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); g.stroke();
+  g.restore();
+  sticker(label, x, y + r * 1.45, 34, seg(lt, 0.25 + x / 5000, 0.6 + x / 5000), { align: 'center', bg: p.acc, rot: (x % 3 - 1) * 0.04 });
+  sticker(cc, x, y - r * 1.85, 24, seg(lt, 0.9 + x / 4000, 1.3 + x / 4000), { align: 'center', bg: '#fff', rot: -0.05 });
+}
+
+// круглое фото обезьяны с белой рамкой и бейджем
+function monkey(name, x, y, r, k, bounce, label, p, rot) {
+  if (k <= 0 || !IMG[name]) return;
+  const sc = back(k, 2.4), jump = bounce * r * 0.28, sq = 1 + bounce * 0.06;
+  g.save(); g.translate(x, y - jump); g.rotate(rot + (1 - easeOut(k)) * -0.6); g.scale(sc / sq, sc * sq);
+  g.fillStyle = p.ink; g.beginPath(); g.arc(r * 0.07, r * 0.09, r + 12, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, r + 12, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.clip();
+  const im = IMG[name]; g.drawImage(im, -r, -r, 2 * r, 2 * r); g.restore();
+  g.restore();
+  sticker(label, x + r * 0.55, y - jump - r * 1.02, Math.max(30, r * 0.2), seg(k, 0.5, 1), { bg: p.acc, color: '#fff', border: p.ink, rot: 0.12, icon: 'note', iconColor: '#fff' });
+}
+
+// маленькая клавиатура: подсвечены низкие / средние / высокие клавиши
+function minikeys(x, y, w, h, lit, p) {
+  const n = 36, kw = w / n;
+  g.save();
+  rr(x - 14 + 8, y - 14 + 10, w + 28, h + 28, 22); g.fillStyle = p.ink; g.fill();
+  rr(x - 14, y - 14, w + 28, h + 28, 22); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 6; g.strokeStyle = p.ink; g.stroke();
+  for (let i = 0; i < n; i++) {
+    const zone = i < 12 ? 0 : i < 24 ? 1 : 2, l = lit[zone];
+    g.fillStyle = l > 0.02 ? `rgba(${['255,46,99', '47,181,255', '23,224,124'][zone]},${0.25 + 0.75 * l})` : '#f4f1ea';
+    rr(x + i * kw + 2, y, kw - 4, h, 6); g.fill();
+  }
+  for (let i = 0; i < n; i++) {
+    if (![0, 1, 3, 4, 5].includes(i % 7)) continue;
+    g.fillStyle = p.ink; rr(x + (i + 1) * kw - kw * 0.3, y, kw * 0.6, h * 0.6, 5); g.fill();
+  }
+  g.restore();
+}
+
+// ================= сцены (lt — время от начала сцены, T — общее время) =================
+function sTitle(lt, T) {
+  const p = PAL.title; bg(p, lt, T, { marquee: 'FREE SYNTH ✦ ANY MIDI KEYBOARD ✦ JAZZ LESSONS ✦ ', my: 200, ms: 150, mspeed: 220, malpha: 0.25 });
+  marquee('JUST PLAY ✦ PLUG IN ✦ JUST PLAY ✦ PLUG IN ✦ ', 1040, 150, lt + 4, -200, 0.25);
+  g.save(); g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.35)';
+  for (let i = 0; i < 3; i++) { const r = 260 + i * 120 + Math.sin(lt * 2 + i) * 10; g.beginPath(); g.arc(W / 2, 560, r * easeOut(seg(lt, 0.1 + i * 0.08, 0.9 + i * 0.08)), 0, 7); g.stroke(); }
+  g.restore();
+  deco([['ring', 220, 330, 46, 0, 0.5], ['plus', 1700, 330, 34, 1, 0.6], ['star', 300, 820, 40, 0, 0.8], ['squig', 1640, 820, 50, 2, 0.7], ['dot', 1500, 180, 18, 0, 0.9], ['tri', 470, 180, 32, 1, 1.0], ['half', 1820, 600, 40, 2, 1.1]], lt, p, T);
+  kinetic('JAZZ', W / 2, 520, 300, lt, 0.12, { align: 'center', shadow: p.ink, stagger: 0.06 });
+  kinetic('SYNTH', W / 2, 800, 300, lt, 0.32, { align: 'center', color: p.acc, shadow: p.ink, stagger: 0.06 });
+  sticker('100% FREE', 1395, 250, 54, seg(lt, 1.05, 1.5), { bg: p.alt, rot: -0.12, icon: 'heart', iconColor: '#ff3d7f' });
+  sticker('for any MIDI keyboard', 300, 850, 40, seg(lt, 1.4, 1.85), { bg: '#fff', rot: 0.05, icon: 'note' });
+  sticker('+ jazz lessons', 1330, 870, 40, seg(lt, 1.7, 2.15), { bg: p.acc, rot: -0.04, icon: 'star' });
+}
+
+function sSynth(lt, T) {
+  const p = PAL.synth, kk = kick(T);
+  bg(p, lt, T, { marquee: 'PLUG & PLAY ✦ ', my: 640, ms: 380, mspeed: 260, malpha: 0.2 });
+  deco([['ring', 120, 150, 40, 1, 0.3], ['star', 640, 120, 30, 3, 0.5], ['squig', 1800, 980, 46, 1, 0.6], ['plus', 90, 1000, 28, 3, 0.8]], lt, p, T);
+  card('editor', 1500, 790, 660, { k: seg(lt, 1.15, 1.85), lt, rot: 0.07, fromX: 600, fromY: 300, ph: 2, shine: 1.6, punch: kk });
+  card('synth', 1250, 400, 1060, { k: seg(lt, 0.0, 0.75), lt, rot: -0.045, fromX: 900, fromY: -200, fromRot: -0.3, punch: kk, shine: 0.7 });
+  kinetic('PLUG', 80, 320, 230, lt, 0.05, { shadow: p.ink, stagger: 0.05 });
+  kinetic('& PLAY', 80, 540, 230, lt, 0.25, { shadow: p.ink, color: p.st, stagger: 0.05, maxW: 640 });
+  sticker('ANY MIDI KEYBOARD', 80, 640, 44, seg(lt, 0.7, 1.05), { bg: '#fff', rot: -0.04, icon: 'note' });
+  sticker('79 SOUNDS', 80, 770, 44, seg(lt, 1.0, 1.35), { bg: p.alt, rot: 0.05, icon: 'star' });
+  sticker('NO SETUP', 450, 770, 44, seg(lt, 1.25, 1.6), { bg: p.st, rot: -0.07, icon: 'bolt' });
+  sticker('MULTITRACK + NOTE EDITOR', 1110, 945, 34, seg(lt, 1.7, 2.05), { bg: '#fff', rot: 0.06, icon: 'check' });
+  sticker('EXPORT MIDI · WAV · MP3', 80, 900, 34, seg(lt, 1.95, 2.3), { bg: '#fff', rot: 0.03, icon: 'check' });
+}
+
+function sFx(lt, T) {
+  const p = PAL.fx, kk = kick(T);
+  bg(p, lt, T, { marquee: 'ALL THE FX ✦ ', my: 420, ms: 300, mspeed: -230, malpha: 0.18, ang: 1.2 });
+  marquee('REVERB ✦ ECHO ✦ CHORUS ✦ DRIVE ✦ ', 1010, 130, lt, 180, 0.22);
+  const r = META.fx || [800, 77, 800, 660];
+  card('synth', 1390, 520, 820, { src: r, k: seg(lt, 0.05, 0.75), lt, rot: 0.04, fromX: 700, fromY: 500, fromRot: 0.4, punch: kk, shine: 0.9 });
+  deco([['ring', 980, 120, 36, 0, 0.4], ['plus', 1840, 120, 30, 1, 0.5], ['star', 1000, 960, 36, 2, 0.7], ['tri', 1860, 950, 34, 0, 0.9]], lt, p, T);
+  kinetic('ALL THE', 80, 230, 150, lt, 0.0, { shadow: p.ink, stagger: 0.04 });
+  g.save(); g.translate(80, 560); const s = 1 + kk * 0.05; g.scale(s, s);
+  kinetic('FX', 0, 0, 380, lt, 0.18, { shadow: p.ink, color: p.acc, stagger: 0.09, depth: 32 });
+  g.restore();
+  const fx = ['Reverb', 'Echo', 'Chorus', 'Phaser', 'Flanger', 'Overdrive', 'Bitcrusher', 'Auto-wah', 'Compressor', 'EQ', 'Tremolo', 'Stereo width', 'Ping-pong'];
+  const bgs = ['#fff', p.acc, '#fff', p.alt, '#fff', p.acc];
+  let px = 80, py = 630;
+  fx.forEach((name, i) => {
+    const w = tw(name, 32, 900) + 40 + 22;
+    if (px + w > 900) { px = 80; py += 82; }
+    sticker(name, px, py, 32, seg(lt, 0.55 + i * 0.1, 0.9 + i * 0.1), { bg: bgs[i % bgs.length], color: bgs[i % bgs.length] === p.alt ? '#fff' : '#120826', rot: ((i * 37) % 9 - 4) * 0.012 });
+    px += w + 14;
+  });
+}
+
+function sKnobs(lt, T) {
+  const p = PAL.knobs, kk = kick(T);
+  bg(p, lt, T, { marquee: 'AUTO-MAPPING ✦ ', my: 560, ms: 300, mspeed: 200, malpha: 0.18, ang: 2.2 });
+  const r = META.knobs || [40, 107, 440, 480];
+  card('knobs', 1480, 560, 640, { src: r, k: seg(lt, 0.1, 0.8), lt, rot: 0.05, fromX: 600, fromY: -600, fromRot: -0.4, punch: kk, shine: 1.0 });
+  deco([['ring', 1100, 150, 34, 1, 0.4], ['star', 1860, 130, 34, 0, 0.6]], lt, p, T);
+  kinetic('KNOBS', 80, 250, 210, lt, 0.0, { shadow: p.ink, stagger: 0.05 });
+  kinetic('MAP THEMSELVES', 80, 400, 112, lt, 0.2, { shadow: p.ink, color: p.acc, stagger: 0.025, maxW: 1060 });
+  const turn = i => 0.3 + easeIO(seg(lt, 0.6 + i * 0.25, 1.8 + i * 0.25)) * (2.6 + i * 0.4) + kk * 0.12;
+  [['REVERB', 'CC 21'], ['ECHO', 'CC 22'], ['FILTER', 'CC 23']].forEach(([nm, cc], i) => knob(210 + i * 310, 650, 95, turn(i), p, nm, cc, seg(lt, 0.35 + i * 0.12, 0.8 + i * 0.12), lt));
+  // «провод» от крутилки к окну
+  const c = seg(lt, 1.1, 1.7);
+  if (c > 0) {
+    g.save(); g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = 'round'; g.setLineDash([2, 22]); g.lineDashOffset = -lt * 80;
+    g.beginPath(); g.moveTo(830, 650); g.bezierCurveTo(950, 520, 1050, 760, lerp(830, 1150, easeOut(c)), lerp(650, 560, easeOut(c))); g.stroke(); g.restore();
+  }
+  text("Turn a knob on your keyboard — it's mapped. Done.", 80, 960, 44, '#fff', { w: 800, alpha: easeOut(seg(lt, 1.3, 1.8)) });
+  sticker('ZERO SETUP', 1220, 175, 40, seg(lt, 1.4, 1.75), { bg: p.alt, rot: -0.08, icon: 'bolt' });
+}
+
+function sKids(lt, T) {
+  const p = PAL.kids, kk = kick(T), sn = snare(T), hh = hat(T);
+  bg(p, lt, T, { marquee: 'KIDS MODE ✦ ', my: 1000, ms: 210, mspeed: 170, malpha: 0.4, ang: 0.4 });
+  const r = META.monkey || [0, 86, 800, 593];
+  card('monkey', 1585, 540, 600, { src: r, k: seg(lt, 0.25, 0.95), lt, rot: 0.06, fromX: 700, fromY: 300, fromRot: 0.5, punch: kk, shine: 1.2 });
+  deco([['star', 1100, 110, 40, 0, 0.3], ['star', 1860, 900, 32, 2, 0.6], ['dot', 1180, 980, 16, 0, 0.7]], lt, p, T);
+  kinetic('KIDS MODE', 80, 240, 210, lt, 0.0, { shadow: p.ink, stagger: 0.04, maxW: 1080 });
+  text('Big monkey = low sound.  Small monkey = high.', 86, 330, 48, p.ink, { w: 800, alpha: easeOut(seg(lt, 0.45, 0.9)) });
+  monkey('mBig', 290, 620, 200, seg(lt, 0.45, 1.0), kk, 'LOW', p, -0.05);
+  monkey('mMid', 700, 680, 145, seg(lt, 0.65, 1.2), sn, 'MID', p, 0.04);
+  monkey('mSmall', 1010, 740, 95, seg(lt, 0.85, 1.4), hh, 'HIGH', p, -0.03);
+  // стрелка «ниже → выше»
+  const a = easeOut(seg(lt, 1.1, 1.6));
+  if (a > 0) {
+    g.save(); g.globalAlpha = a; g.strokeStyle = p.ink; g.fillStyle = p.ink; g.lineWidth = 10; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(150, 900); g.lineTo(150 + 900 * a, 900); g.stroke();
+    g.beginPath(); g.moveTo(170 + 900 * a, 900); g.lineTo(140 + 900 * a, 878); g.lineTo(140 + 900 * a, 922); g.closePath(); g.fill();
+    text('LOW', 150, 960, 34, p.ink, { alpha: a }); text('HIGH', 1050, 960, 34, p.ink, { align: 'right', alpha: a });
+    g.restore();
+  }
+  sticker('made for little hands', 1230, 820, 38, seg(lt, 1.4, 1.8), { bg: p.alt, color: '#fff', rot: -0.06, icon: 'heart', iconColor: '#fff' });
+}
+
+function sLessons(lt, T) {
+  const p = PAL.lessons, kk = kick(T);
+  bg(p, lt, T, { marquee: 'LEARN JAZZ ✦ ', my: 1000, ms: 250, mspeed: -190, malpha: 0.22, ang: 3 });
+  card('lesson', 1320, 680, 1000, { k: seg(lt, 0.15, 0.85), lt, rot: -0.04, fromX: 300, fromY: 700, fromRot: -0.3, punch: kk, shine: 1.0 });
+  deco([['ring', 1780, 140, 36, 1, 0.4], ['plus', 1500, 130, 28, 0, 0.6], ['star', 760, 1000, 30, 0, 0.8]], lt, p, T);
+  kinetic('LEARN JAZZ', 80, 230, 190, lt, 0.0, { shadow: p.ink, stagger: 0.035, maxW: 1500 });
+  kinetic('FROM ZERO', 80, 410, 190, lt, 0.22, { shadow: p.ink, color: p.acc, stagger: 0.035, maxW: 1500 });
+  const ls = ['Swing & time', 'The blues scale', 'Call & response', 'Guide tones 3 & 7', 'ii–V–I'];
+  ls.forEach((s, i) => sticker(s, 80, 500 + i * 92, 34, seg(lt, 0.6 + i * 0.16, 0.95 + i * 0.16), { bg: i % 2 ? p.acc : '#fff', rot: (i % 2 ? 0.02 : -0.02), icon: 'check' }));
+  sticker('BEGINNER FRIENDLY', 1280, 320, 44, seg(lt, 1.2, 1.6), { bg: p.alt, color: '#fff', rot: 0.07, icon: 'star', iconColor: '#fff' });
+  sticker('step by step · live feedback', 1060, 980, 32, seg(lt, 1.6, 1.95), { bg: '#fff', rot: -0.03, icon: 'note' });
+}
+
+function sPlugin(lt, T) {
+  const p = PAL.plugin, kk = kick(T), im = IMG.plugin;
+  bg(p, lt, T, { marquee: 'FL STUDIO ✦ VST3 ✦ ', my: 1020, ms: 200, mspeed: 260, malpha: 0.25, ang: 4 });
+  if (im) card('plugin', 1430, 690, 820, { k: seg(lt, 0.0, 0.6), lt, rot: 0.05, fromX: 500, fromY: 600, fromRot: 0.3, punch: kk, filter: 'blur(1.4px)', shine: 0.5 });
+  sticker('VST3', 1600, 390, 58, seg(lt, 0.45, 0.8), { bg: p.acc, rot: 0.1, square: true });
+  sticker('WINDOWS', 1180, 1000, 36, seg(lt, 0.6, 0.95), { bg: '#fff', rot: -0.05, icon: 'check' });
+  deco([['star', 1120, 140, 34, 0, 0.2], ['ring', 1850, 160, 30, 1, 0.3]], lt, p, T);
+  kinetic('+ FREE PLUGIN', 80, 260, 170, lt, -0.05, { shadow: p.ink, stagger: 0.025, maxW: 1400 });
+  kinetic('FOR FL STUDIO', 80, 440, 170, lt, 0.1, { shadow: p.ink, color: p.acc, stagger: 0.025, maxW: 1400 });
+  text('Same sounds & effects,', 86, 560, 50, '#fff', { w: 800, alpha: easeOut(seg(lt, 0.4, 0.8)) });
+  text('right inside your project.', 86, 625, 50, '#fff', { w: 800, alpha: easeOut(seg(lt, 0.5, 0.9)) });
+}
+
+function sOutro(lt, T) {
+  const p = PAL.outro, kk = kick(T);
+  bg(p, lt, T, { marquee: 'FREE ✦ SIMPLE ✦ JUST PLAY ✦ ', my: 140, ms: 130, mspeed: 220, malpha: 0.25 });
+  rings(W / 2, 520, 280, lt, T);
+  deco([['star', 200, 300, 44, 0, 0.1], ['ring', 1720, 300, 40, 1, 0.15], ['plus', 260, 760, 32, 1, 0.2], ['squig', 1680, 760, 46, 2, 0.25]], lt, p, T);
+  const sl = (s, y, size, t0, col) => {
+    const k = seg(lt, t0, t0 + 0.28); if (k <= 0) return;
+    const sc = lerp(2.2, 1, easeOut5(k)) * (1 + kk * 0.03);
+    g.save(); g.globalAlpha = Math.min(1, k * 3); g.translate(W / 2, y); g.scale(sc, sc);
+    kinetic(s, 0, 0, size, 9, 0, { align: 'center', shadow: p.ink, color: col, maxW: 1700 });
+    g.restore();
+  };
+  confetti(0.05, lt, [p.acc, '#fff', p.alt, '#ff3d7f', '#2f6bff'], 5, 200);
+  sl('FREE.', 330, 190, 0.0, '#fff');
+  sl('SIMPLE.', 530, 190, 0.17, '#fff');
+  sl('JUST PLAY.', 730, 190, 0.34, p.acc);
+  const k2 = easeOut(seg(lt, 0.5, 0.8));
+  text('JAZZ SYNTH  ·  JAZZ LESSON  ·  VST3 FOR FL STUDIO', W / 2, 860, 48, '#fff', { align: 'center', alpha: k2 });
+  text('Any MIDI keyboard  ·  Windows & macOS  ·  100% free', W / 2, 925, 36, '#fff', { w: 700, align: 'center', alpha: easeOut(seg(lt, 0.6, 0.9)) });
+}
+
+const SC = [
+  { a: 0, f: sTitle, name: 'INTRO', p: PAL.title },
+  { a: BAR, f: sSynth, name: 'PLUG & PLAY', p: PAL.synth, wipe: 'circle' },
+  { a: 2 * BAR, f: sFx, name: 'EFFECTS', p: PAL.fx, wipe: 'slash' },
+  { a: 3 * BAR, f: sKnobs, name: 'AUTO-MAPPING', p: PAL.knobs, wipe: 'stripes' },
+  { a: 4 * BAR, f: sKids, name: 'KIDS MODE', p: PAL.kids, wipe: 'corner' },
+  { a: 5 * BAR, f: sLessons, name: 'LESSONS', p: PAL.lessons, wipe: 'blinds' },
+  { a: 6 * BAR, f: sPlugin, name: 'FL STUDIO', p: PAL.plugin, wipe: 'slashR' },
+  { a: 6 * BAR + 2.5 * BEAT, f: sOutro, name: 'FREE', p: PAL.outro, wipe: 'circle' },
+];
+
+// форма «шторки» при смене сцены; k — 0…1
+function wipePath(type, k) {
+  g.beginPath();
+  if (type === 'circle' || type === 'corner') {
+    const [x, y] = type === 'corner' ? [0, H] : [W / 2, H / 2], R = Math.hypot(W, H) * (type === 'corner' ? 1.02 : 0.56);
+    g.arc(x, y, Math.max(0.1, R * k), 0, 7);
+  } else if (type === 'slash' || type === 'slashR') {
+    const e = -500 + k * (W + 1000);
+    if (type === 'slash') { g.moveTo(-10, -10); g.lineTo(e + 250, -10); g.lineTo(e - 250, H + 10); g.lineTo(-10, H + 10); }
+    else { g.moveTo(W + 10, -10); g.lineTo(W - e - 250, -10); g.lineTo(W - e + 250, H + 10); g.lineTo(W + 10, H + 10); }
+  } else if (type === 'stripes') {
+    const n = 7, h = H / n;
+    for (let i = 0; i < n; i++) { const q = easeIO(clamp(k * 1.6 - i * 0.1, 0, 1)); g.rect(i % 2 ? W - W * q : 0, i * h - 1, W * q, h + 2); }
+  } else if (type === 'blinds') {
+    const n = 8, w = W / n;
+    for (let i = 0; i < n; i++) { const q = easeIO(clamp(k * 1.7 - i * 0.1, 0, 1)); g.rect(i * w - 1, H - H * q, w + 2, H * q); }
+  }
+}
+const WIPE_IN = 0.34, WIPE_OUT = 0.12;
+
+function drawScene(i, T) {
+  const s = SC[i];
+  g.save();
+  const kk = kick(T), z = 1 + kk * 0.01;  // лёгкий «удар камеры» на бочку
+  g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+  s.f(T - s.a, T);
+  g.restore();
+}
+
+function chrome(T, i) {
+  const a = easeOut(seg(T, 0.5, 1.0)) * (1 - seg(T, 19.6, 20));
+  if (a <= 0) return;
+  g.save(); g.globalAlpha = a; g.strokeStyle = '#fff'; g.lineWidth = 4;
+  const m = 36, L = 44;
+  for (const [x, y, sx, sy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) {
+    g.beginPath(); g.moveTo(x, y + sy * L); g.lineTo(x, y); g.lineTo(x + sx * L, y); g.stroke();
+  }
+  text('JAZZ SYNTH', 64, 76, 24, '#fff', { it: true });
+  let n = 0; for (let j = 0; j < SC.length; j++) if (T >= SC[j].a) n = j;
+  text(String(n + 1).padStart(2, '0') + ' / 08 — ' + SC[n].name, W - 64, 76, 22, '#fff', { w: 800, align: 'right' });
+  text('FREE · ANY MIDI KEYBOARD', 64, H - 56, 20, '#fff', { w: 800 });
+  // эквалайзер: высота столбиков — громкость музыки
+  const lv = level(T), kk = kick(T), sn = snare(T), hh = hat(T);
+  for (let b = 0; b < 16; b++) {
+    const f = b / 15, v = clamp(lv * (0.35 + 0.65 * Math.abs(Math.sin(b * 1.9 + T * 5.3))) * (1 - f * 0.4) + kk * (1 - f) * 0.5 + sn * Math.exp(-((f - 0.5) ** 2) * 18) * 0.5 + hh * f * 0.4, 0.05, 1);
+    g.fillStyle = '#fff'; g.fillRect(W - 64 - (16 - b) * 12, H - 52 - v * 46, 7, v * 46);
+  }
+  g.restore();
+}
+
+window.renderFrame = T => {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none';
+  let i = 0;
+  for (let j = 0; j < SC.length; j++) if (T >= SC[j].a - WIPE_IN) i = j;
+  const s = SC[i];
+  if (i > 0 && T < s.a + WIPE_OUT) {
+    drawScene(i - 1, T);
+    const kl = easeIO(seg(T, s.a - WIPE_IN, s.a + WIPE_OUT - 0.08)), km = easeIO(seg(T, s.a - WIPE_IN + 0.08, s.a + WIPE_OUT));
+    g.save(); wipePath(s.wipe, kl); g.fillStyle = s.p.acc === '#ffffff' ? s.p.st : s.p.acc; g.fill(); g.restore();
+    g.save(); wipePath(s.wipe, km); g.fillStyle = s.p.ink; g.fill(); g.restore();
+    g.save(); wipePath(s.wipe, Math.max(0, km - 0.04) * 1.0); g.clip(); drawScene(i, T); g.restore();
+  } else drawScene(i, T);
+  chrome(T, i);
+  // начало: картинка раскрывается кругом из чёрного
+  if (T < 0.5) {
+    const k = easeIO(seg(T, 0.02, 0.45));
+    g.save(); g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H / 2, Math.max(0.1, Math.hypot(W, H) * 0.56 * k), 0, 7, true); g.fillStyle = '#000'; g.fill('evenodd'); g.restore();
+  }
+  // зерно плёнки
+  if (NOISE) {
+    const f = Math.round(T * FPS), r = rnd(f * 977 + 3);
+    g.save(); g.globalAlpha = 0.07; g.globalCompositeOperation = 'overlay';
+    g.translate(-r() * 384, -r() * 384); g.fillStyle = g.createPattern(NOISE, 'repeat'); g.fillRect(0, 0, W + 384, H + 384);
+    g.restore();
+  }
+};
+renderFrame(0);
+</script>
+</body>
+</html>

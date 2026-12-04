@@ -1,0 +1,12 @@
+# сборки и большие зависимости (скачиваются/собираются заново)
+dist/
+desktop/cache/
+plugin/_deps/
+plugin/build/
+*.log
+node_modules/
+__pycache__/
+# личное: исходные фото и записи экрана
+photo/
+video/
+.claude/

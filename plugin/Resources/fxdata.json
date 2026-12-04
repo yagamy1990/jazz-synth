@@ -1,0 +1,459 @@
+{
+ "defaults": {
+  "drive": {
+   "on": false,
+   "amount": 0.3,
+   "tone": 0.5
+  },
+  "crush": {
+   "on": false,
+   "bits": 8,
+   "rate": 2,
+   "mix": 1
+  },
+  "eq": {
+   "on": false,
+   "low": 0,
+   "mid": 0,
+   "high": 0
+  },
+  "filter": {
+   "on": false,
+   "type": "lp",
+   "cutoff": 0.5,
+   "res": 2,
+   "rate": 0.5,
+   "depth": 0.5
+  },
+  "comp": {
+   "on": false,
+   "threshold": -18,
+   "ratio": 4
+  },
+  "phaser": {
+   "on": false,
+   "rate": 0.4,
+   "depth": 0.6,
+   "mix": 0.6
+  },
+  "flanger": {
+   "on": false,
+   "rate": 0.3,
+   "depth": 0.6,
+   "feedback": 0.5,
+   "mix": 0.5
+  },
+  "chorus": {
+   "on": false,
+   "rate": 0.8,
+   "depth": 0.5,
+   "mix": 0.5
+  },
+  "tremolo": {
+   "on": false,
+   "rate": 4.5,
+   "depth": 0.35,
+   "shape": "sine",
+   "sync": "free"
+  },
+  "delay": {
+   "on": false,
+   "sync": "1/8.",
+   "time": 350,
+   "feedback": 0.35,
+   "mix": 0.3,
+   "pingpong": false
+  },
+  "width": {
+   "on": false,
+   "amount": 1.5
+  },
+  "reverb": {
+   "on": true,
+   "type": "hall",
+   "size": 2.2,
+   "mix": 0.25
+  },
+  "pan": {
+   "on": false,
+   "value": 0
+  }
+ },
+ "scenes": {
+  "clean": {
+   "name": "Чисто",
+   "fx": {
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 0.8,
+     "mix": 0.1
+    }
+   }
+  },
+  "vintage": {
+   "name": "Тёплый винтаж",
+   "fx": {
+    "drive": {
+     "on": true,
+     "amount": 0.15,
+     "tone": 0.4
+    },
+    "eq": {
+     "on": true,
+     "low": 2,
+     "mid": 0,
+     "high": -3
+    },
+    "chorus": {
+     "on": true,
+     "rate": 0.4,
+     "depth": 0.3,
+     "mix": 0.3
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 1.5,
+     "mix": 0.2
+    }
+   }
+  },
+  "retro80": {
+   "name": "Ретро 80-х",
+   "fx": {
+    "comp": {
+     "on": true,
+     "threshold": -20,
+     "ratio": 3
+    },
+    "chorus": {
+     "on": true,
+     "rate": 0.5,
+     "depth": 0.6,
+     "mix": 0.5
+    },
+    "delay": {
+     "on": true,
+     "sync": "1/8.",
+     "feedback": 0.35,
+     "mix": 0.25,
+     "pingpong": true
+    },
+    "reverb": {
+     "on": true,
+     "type": "hall",
+     "size": 3,
+     "mix": 0.35
+    }
+   }
+  },
+  "bit8": {
+   "name": "8-бит",
+   "fx": {
+    "crush": {
+     "on": true,
+     "bits": 6,
+     "rate": 3,
+     "mix": 1
+    },
+    "delay": {
+     "on": true,
+     "sync": "1/8",
+     "feedback": 0.25,
+     "mix": 0.2
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 0.8,
+     "mix": 0.1
+    }
+   }
+  },
+  "lofi": {
+   "name": "Лоу-фай",
+   "fx": {
+    "crush": {
+     "on": true,
+     "bits": 10,
+     "rate": 2,
+     "mix": 0.7
+    },
+    "filter": {
+     "on": true,
+     "type": "lp",
+     "cutoff": 0.55,
+     "res": 1,
+     "rate": 0.1,
+     "depth": 0.1
+    },
+    "tremolo": {
+     "on": true,
+     "shape": "sine",
+     "sync": "free",
+     "rate": 0.3,
+     "depth": 0.15
+    },
+    "eq": {
+     "on": true,
+     "low": 1,
+     "mid": 0,
+     "high": -6
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 1,
+     "mix": 0.2
+    }
+   }
+  },
+  "space": {
+   "name": "Космос",
+   "fx": {
+    "phaser": {
+     "on": true,
+     "rate": 0.2,
+     "depth": 0.7,
+     "mix": 0.5
+    },
+    "delay": {
+     "on": true,
+     "sync": "1/4.",
+     "feedback": 0.55,
+     "mix": 0.35,
+     "pingpong": true
+    },
+    "width": {
+     "on": true,
+     "amount": 1.6
+    },
+    "reverb": {
+     "on": true,
+     "type": "space",
+     "size": 8,
+     "mix": 0.6
+    }
+   }
+  },
+  "club": {
+   "name": "Клуб",
+   "fx": {
+    "comp": {
+     "on": true,
+     "threshold": -22,
+     "ratio": 4
+    },
+    "drive": {
+     "on": true,
+     "amount": 0.2,
+     "tone": 0.6
+    },
+    "eq": {
+     "on": true,
+     "low": 3,
+     "mid": 0,
+     "high": 2
+    },
+    "width": {
+     "on": true,
+     "amount": 1.4
+    },
+    "delay": {
+     "on": true,
+     "sync": "1/8",
+     "feedback": 0.2,
+     "mix": 0.15
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 1,
+     "mix": 0.12
+    }
+   }
+  },
+  "water": {
+   "name": "Под водой",
+   "fx": {
+    "filter": {
+     "on": true,
+     "type": "lp",
+     "cutoff": 0.35,
+     "res": 3,
+     "rate": 0.15,
+     "depth": 0.4
+    },
+    "chorus": {
+     "on": true,
+     "rate": 0.3,
+     "depth": 0.8,
+     "mix": 0.6
+    },
+    "reverb": {
+     "on": true,
+     "type": "hall",
+     "size": 4,
+     "mix": 0.4
+    }
+   }
+  },
+  "stadium": {
+   "name": "Стадион",
+   "fx": {
+    "comp": {
+     "on": true,
+     "threshold": -18,
+     "ratio": 3
+    },
+    "delay": {
+     "on": true,
+     "sync": "1/4",
+     "feedback": 0.3,
+     "mix": 0.2,
+     "pingpong": true
+    },
+    "width": {
+     "on": true,
+     "amount": 1.5
+    },
+    "reverb": {
+     "on": true,
+     "type": "hall",
+     "size": 6,
+     "mix": 0.45
+    }
+   }
+  },
+  "rock": {
+   "name": "Рок",
+   "fx": {
+    "drive": {
+     "on": true,
+     "amount": 0.7,
+     "tone": 0.6
+    },
+    "eq": {
+     "on": true,
+     "low": 0,
+     "mid": 3,
+     "high": 1
+    },
+    "comp": {
+     "on": true,
+     "threshold": -20,
+     "ratio": 4
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 1.2,
+     "mix": 0.15
+    }
+   }
+  },
+  "funk": {
+   "name": "Вау-фанк",
+   "fx": {
+    "filter": {
+     "on": true,
+     "type": "bp",
+     "cutoff": 0.5,
+     "res": 6,
+     "rate": 2,
+     "depth": 0.7
+    },
+    "comp": {
+     "on": true,
+     "threshold": -20,
+     "ratio": 4
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 0.8,
+     "mix": 0.1
+    }
+   }
+  },
+  "gate": {
+   "name": "Гейт 1/16",
+   "fx": {
+    "tremolo": {
+     "on": true,
+     "shape": "square",
+     "sync": "1/16",
+     "rate": 8,
+     "depth": 1
+    },
+    "reverb": {
+     "on": true,
+     "type": "hall",
+     "size": 2.5,
+     "mix": 0.3
+    }
+   }
+  },
+  "jet": {
+   "name": "Флэнджер-джет",
+   "fx": {
+    "flanger": {
+     "on": true,
+     "rate": 0.2,
+     "depth": 0.8,
+     "feedback": 0.7,
+     "mix": 0.6
+    },
+    "reverb": {
+     "on": true,
+     "type": "room",
+     "size": 1.2,
+     "mix": 0.15
+    }
+   }
+  },
+  "dub": {
+   "name": "Даб-эхо",
+   "fx": {
+    "delay": {
+     "on": true,
+     "sync": "1/4.",
+     "feedback": 0.7,
+     "mix": 0.45,
+     "pingpong": true
+    },
+    "eq": {
+     "on": true,
+     "low": -4,
+     "mid": 2,
+     "high": 0
+    },
+    "reverb": {
+     "on": true,
+     "type": "spring",
+     "size": 2,
+     "mix": 0.3
+    }
+   }
+  },
+  "spring": {
+   "name": "Пружинный ревер",
+   "fx": {
+    "tremolo": {
+     "on": true,
+     "shape": "sine",
+     "sync": "free",
+     "rate": 5,
+     "depth": 0.2
+    },
+    "reverb": {
+     "on": true,
+     "type": "spring",
+     "size": 2,
+     "mix": 0.35
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jazz Synth — синтезатор: саб, 8-бит, синтвейв, джаз</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="synth">
+
+<div id="overlay">
+  <div class="ov-box">
+    <h1>Jazz <span>Synth</span></h1>
+    <p>79 инструментов: саб-басы, 8-бит, синтвейв, джазовые клавиши, экспериментальные шумы и звуки космоса. Мультидорожки с эквалайзером. 13 эффектов,
+      разделение клавиатуры на бас и соло, автомастеринг одной кнопкой.</p>
+    <button id="btnStartApp" class="big">Включить синтезатор</button>
+    <p class="ov-lang">🌐 <select id="ovLang" data-noi18n aria-label="Language"></select></p>
+    <p class="small">Подключи MIDI-клавиатуру по USB. Нет клавиатуры — играй буквами A W S E D F T G Y H U J K.</p>
+  </div>
+</div>
+
+<nav id="menubar" class="menubar">
+  <div class="mb-item" data-menu="file">Файл</div>
+  <div class="mb-item" data-menu="win">Окна</div>
+  <div class="mb-item" data-menu="set">Настройки</div>
+  <div class="mb-item mb-lang" data-menu="lang" data-noi18n>🌐 Русский</div>
+  <span class="mb-hint small">окна двигаются за заголовок и прилипают к краям экрана</span>
+</nav>
+
+<header>
+  <button id="themeTog" class="themetog" title="Переключить дизайн: классический или с обезьянами (крупная обезьяна — низкий звук, мелкая — высокий)">
+    <span class="tt-track"><span class="tt-knob"></span></span><span class="tt-lbl">Классика</span></button>
+  <div class="logo">Jazz<span>Synth</span></div>
+  <span id="nowMonkey" class="nowmonkey mk-only" title="Сейчас играет"></span>
+
+  <div class="grp">
+    <span id="midiStatus" class="pill off">MIDI: —</span>
+    <select id="midiInput" title="Источник MIDI"><option value="all">Все входы</option></select>
+    <button id="midiRescan" class="hbtn" title="Переподключить MIDI-клавиатуру и снять зависшие ноты">⟳</button>
+  </div>
+
+  <div class="grp">
+    <button id="btnPlay" class="primary" title="Пробел: грув — барабаны, бас и аккорды для импровизации">▶ Старт</button>
+    <label class="num">Темп <input id="tempo" type="number" min="40" max="300" value="100"></label>
+    <input id="tempoSlider" type="range" min="40" max="260" value="100">
+    <label class="num" title="Насколько «длинная» первая восьмая">Свинг <input id="swing" type="range" min="50" max="72" value="64"></label>
+  </div>
+
+  <div class="grp">
+    <button class="tog" id="instDrums" data-inst="drums">Барабаны</button>
+    <button class="tog" id="instBass" data-inst="bass">Бас</button>
+    <button class="tog" id="instComp" data-inst="comp">Аккорды</button>
+  </div>
+
+  <div class="grp">
+    <button id="btnRec" title="Записать новую дорожку: отсчёт 4 удара, грув и уже записанные дорожки играют вместе с тобой">● Запись</button>
+    <button id="btnPlayRec" disabled title="Прослушать все дорожки вместе с грувом">▶ Прослушать</button>
+    <button id="btnTracks" title="Мультидорожки: громкость, панорама и эквалайзер каждой дорожки, экспорт в MIDI и WAV">Дорожки <b id="trCount">0</b></button>
+  </div>
+
+  <div class="grp">
+    <button id="btnAuto" class="primary-outline" title="Одна кнопка: громкость и частоты всех партий подстраиваются, чтобы звучать вместе">Автомастеринг</button>
+    <button id="btnSound" class="hidden">Звук: <span id="instLabel"></span></button>
+  </div>
+</header>
+
+<div id="main">
+  <div id="desk" class="desk"><div class="desk-hint">Рабочий стол. Окна «Звук», «Эффекты», «Дорожки», «Редактор нот» и другие
+    двигаются за заголовок, меняют размер за края и углы и прилипают к краям экрана и друг к другу.
+    Тащи окно к левому или правому краю — оно займёт половину экрана, вверх — весь экран.
+    Закрытое окно открывается снова через меню <b>«Окна»</b>.</div></div>
+
+  <nav id="lessons" class="hidden"></nav>
+
+  <aside id="now">
+    <h4 class="sy-h">Грув для импровизации</h4>
+    <div id="freeControls" class="free">
+      <label>Форма <select id="freePreset"></select></label>
+      <label>Тональность <select id="freeKey"></select></label>
+      <label>Гамма <select id="freeScale"></select></label>
+    </div>
+    <div class="chordbox">
+      <div class="lbl">Сейчас</div>
+      <div id="curChord" class="cur">—</div>
+      <div id="curScale" class="scl"></div>
+      <div class="nextrow">дальше: <b id="nextChord">—</b></div>
+      <div id="beatDots" class="dots"><i></i><i></i><i></i><i></i></div>
+      <div id="formPos" class="small"></div>
+    </div>
+    <div id="crStatus" class="crstatus hidden"></div>
+    <div id="grid" class="grid"></div>
+    <div class="held">Держишь: <b id="heldChord">—</b></div>
+
+    <h4 class="sy-h">Аккомпанемент</h4>
+    <div class="dr-row"><span>Аккорды играет</span><select id="compInst"></select></div>
+    <div class="dr-row"><span>Бас</span><select id="bassType"></select></div>
+    <div class="dr-row"><span>Барабаны</span><select id="drumType"></select></div>
+
+    <h4 class="sy-h">Громкость</h4>
+    <div class="mix">
+      <label>Твой инструмент <input type="range" id="volUser" min="0" max="150" value="100"></label>
+      <label>Барабаны <input type="range" id="volDrums" min="0" max="150" value="70"></label>
+      <label>Бас <input type="range" id="volBass" min="0" max="150" value="90"></label>
+      <label>Аккорды <input type="range" id="volComp" min="0" max="150" value="60"></label>
+      <label>Реверб аккомпанемента <input type="range" id="volRev" min="0" max="100" value="25"></label>
+      <label>Названия нот
+        <select id="noteNames"><option value="en">C D E (буквы)</option><option value="ru">До Ре Ми</option></select></label>
+    </div>
+    <div id="stats" class="stats hidden"></div>
+    <div id="toast" class="toast"></div>
+  </aside>
+
+  <!-- уроков в синтезаторе нет: блок нужен коду, но скрыт -->
+  <section id="lesson" class="hidden">
+    <h2 id="lessonTitle"></h2>
+    <div id="lessonBody" class="body"></div>
+    <div id="crBox" class="crbox hidden"><button id="btnCR">Повтори за мной</button><span id="crInfo"></span></div>
+    <div id="goals"></div>
+    <button id="btnReset"></button><button id="btnDone"></button><button id="btnNext"></button>
+  </section>
+</div>
+
+<footer>
+  <div class="kbbar">
+    <div class="showopts">
+      Подсветка:
+      <label><input type="checkbox" id="showScale"> <span class="dot d-scale"></span>гамма</label>
+      <label><input type="checkbox" id="showChord"> <span class="dot d-chord"></span>звуки аккорда</label>
+      <label><input type="checkbox" id="showGuide"> <span class="dot d-guide"></span>3 и 7</label>
+    </div>
+    <div class="legend">
+      <span class="lh-legend">■ левая рука</span>
+      <span class="small" id="kbOct"></span>
+      <a class="tg-link" href="https://t.me/psyhhs" target="_blank" rel="noopener" title="Telegram" data-noi18n>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#29a9eb"/><path fill="#fff" d="M5.4 11.8l11.6-4.5c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1 .5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.1-.9z"/></svg>
+        t.me/psyhhs</a>
+    </div>
+  </div>
+  <canvas id="roll" height="110"></canvas>
+  <div id="piano"></div>
+</footer>
+
+<div id="winsrc" hidden>
+<section data-win="sound" data-title="Звук">
+      <h4>Инструмент <span class="small">(клик — послушать)</span></h4>
+      <div id="instTabs" class="insttabs"></div>
+      <div id="instGrid" class="instgrid"></div>
+      <h4>Разделение клавиатуры <span class="small">(левая рука — бас, правая — соло)</span></h4>
+      <div id="splitBox" class="splitbox">
+        <div class="dr-row"><span>Включить</span><label class="sw"><input type="checkbox" id="splitOn"><span></span></label></div>
+        <div class="dr-row"><span>Левая рука играет</span><span class="splitsel"><span id="splitPic" class="splitpic mk-only"></span><select id="splitInst"></select></span></div>
+        <div class="dr-row"><span>Граница (первая нота правой руки)</span><select id="splitPoint"></select></div>
+        <div class="dr-row"><span>Октава левой руки</span>
+          <span class="oct"><button id="splitOctDn">−</button><b id="splitOct">0</b><button id="splitOctUp">+</button></span></div>
+        <div class="dr-row"><span>Громкость левой руки</span><input type="range" id="splitVol" min="0" max="150" value="100"></div>
+        <div class="small">Клавиши левой руки на экранной клавиатуре подсвечены. Бас аккомпанемента при этом выключается:
+          его играешь ты. Автомастеринг сводит левую и правую руку между собой.</div>
+      </div>
+      <h4>Клавиатура</h4>
+      <div class="dr-row"><span>Чувствительность</span><select id="velCurve"></select></div>
+      <div class="dr-row"><span>Сдвиг октавы для MIDI</span>
+        <span class="oct"><button id="octDn">−</button><b id="octVal">0</b><button id="octUp">+</button></span></div>
+</section>
+<section data-win="fx" data-title="Эффекты">
+      <h4>Эффекты: <span id="fxFor"></span> <button id="fxReset" class="mini">по умолчанию</button></h4>
+      <div id="fxScenes" class="scenes"></div>
+      <div id="fxList"></div>
+</section>
+<section data-win="knobs" data-title="Крутилки">
+      <h4>Крутилки на MIDI-клавиатуре <span class="small">(8 главных эффектов)</span></h4>
+      <div id="knobBox" class="knobbox">
+        <button id="knLearn" class="primary-outline wide">🎛 Подключить крутилки</button>
+        <div class="small">Нажми и покрути по очереди ручки на клавиатуре: первая станет «Реверб», вторая — «Эхо» и так далее
+          (так же работает Multilink в FL Studio). Можно и без настройки: новая ручка сама подключается к следующему свободному
+          эффекту. Колесо модуляции — вибрато, колесо высоты — подтяжка ноты, кнопки Program ± листают звуки.</div>
+        <div id="knobRows" class="knrows"></div>
+        <div class="dr-row"><span>Подключать новые ручки сами</span><label class="sw"><input type="checkbox" id="knAuto"><span></span></label></div>
+        <button id="knClear" class="mini">сбросить назначения ручек</button>
+      </div>
+</section>
+<section data-win="auto" data-title="Автомастеринг">
+      <h4>Автомастеринг</h4>
+      <div class="small">Подстраивает громкость каждой партии, убирает лишние частоты, чтобы партии не мешали друг другу,
+        и добавляет мастер-обработку: эквалайзер, компрессор, лимитер.</div>
+      <button id="btnAuto2" class="primary-outline wide">Включить / выключить</button>
+      <div id="autoInfo" class="autoinfo"></div>
+</section>
+<section data-win="tracks" data-title="Дорожки">
+    <div class="tr-head">
+      <span class="small" id="trInfo"></span>
+      <span class="tr-tools">
+        <button id="trRec">● Запись новой дорожки</button>
+        <button id="trPlay">▶ Слушать все</button>
+        <button id="trZip" title="Архив для FL Studio: MIDI всех партий, каждая дорожка отдельным WAV и инструкция">⬇ ZIP для FL Studio</button>
+        <button id="trMidi" title="Файл .mid: каждая дорожка — отдельный канал. Перетащи его в FL Studio">⬇ MIDI для FL Studio</button>
+        <button id="trUndo" class="hidden" title="Удалить дорожку, записанную последней">↶ Отменить запись</button>
+        <button id="trWav" title="Звуковой файл всего, что звучит: дорожки + грув">⬇ WAV (микс)</button>
+        <button id="trClear" class="mini">удалить все</button>
+      </span>
+    </div>
+    <div id="trList" class="tr-list"></div>
+</section>
+<section data-win="settings" data-title="Настройки">
+  <div class="set-row"><label for="langSel"><span>🌐</span> Язык интерфейса</label><select id="langSel" data-noi18n></select></div>
+  <p class="small set-note">При смене языка программа перезапустится — дорожки и настройки сохранятся.</p>
+</section>
+<section data-win="editor" data-title="Редактор нот">
+  <div class="ed-bar">
+    <select id="edTrack" title="Какую дорожку редактировать"></select>
+    <label class="small">Сетка <select id="edSnap" title="К чему прилипают ноты (Alt — без сетки)"></select></label>
+    <span class="ed-tools">
+      <button id="edUndo" title="Отменить (Ctrl+Z)">↶</button><button id="edRedo" title="Повторить (Ctrl+Y)">↷</button>
+      <button id="edQuant" title="Выровнять выбранные ноты (или все) по сетке">⌗ Выровнять</button>
+      <button id="edDel" title="Удалить выбранные ноты (Delete)">✕ Удалить</button>
+      <button id="edZoomOut" title="Мельче (Ctrl+колесо)">−</button><button id="edZoomIn" title="Крупнее (Ctrl+колесо)">+</button>
+      <button id="edPlay" class="primary-outline">▶ Слушать</button>
+    </span>
+  </div>
+  <div class="ed-help small">Клик — поставить ноту · тяни ноту — двигать · тяни правый край — длина · правый клик или двойной клик — удалить ·
+    Shift+клик или Shift+рамка — выделить несколько · ↑↓ — выше/ниже, ←→ — по сетке · Alt — без сетки · клик по линейке — играть с этого такта</div>
+  <div class="ed-wrap"><canvas id="edCanvas"></canvas></div>
+</section>
+</div>
+
+<script src="i18n.js"></script>
+<script src="i18n_data.js"></script>
+<script src="lessons.js"></script>
+<script src="lessons_en.js"></script>
+<script src="patches.js"></script>
+<script src="monkeys.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
