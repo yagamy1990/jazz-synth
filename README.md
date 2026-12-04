@@ -11,6 +11,8 @@
 ![FL Studio](https://img.shields.io/badge/FL%20Studio-VST3-ff8a00)
 [![Telegram](https://img.shields.io/badge/Telegram-psyhhs-29a9eb?logo=telegram&logoColor=white)](https://t.me/psyhhs)
 
+### [▶ Play online — no install](https://yagamy1990.github.io/jazz-synth/synth.html) · [🎓 Jazz lessons online](https://yagamy1990.github.io/jazz-synth/)
+
 <a href="https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-promo-20s-1080p.mp4">
   <img src="docs/img/showreel.gif" width="720" alt="Jazz Synth showreel">
 </a>
@@ -22,6 +24,13 @@
 </div>
 
 ---
+
+## Play online
+
+Open **[yagamy1990.github.io/jazz-synth/synth.html](https://yagamy1990.github.io/jazz-synth/synth.html)** in **Chrome or Edge**,
+plug in a MIDI keyboard and play — nothing to install. No keyboard? Play with the letters `A W S E D F T G Y H U J K`.
+The jazz lessons trainer is at **[yagamy1990.github.io/jazz-synth](https://yagamy1990.github.io/jazz-synth/)**.
+Your settings and recorded tracks stay in your browser. (Safari and Firefox don't support Web MIDI — use the desktop app there.)
 
 ## Download
 
@@ -114,7 +123,10 @@ Sounds are plain data in `patches.js` (shared by the app and the plugin). The pr
 - **Дорожки, редактор нот, экспорт** в MIDI, WAV, MP3 и ZIP для FL Studio.
 - **12 языков интерфейса.**
 
-Скачать — в разделе [Releases](https://github.com/yagamy1990/jazz-synth/releases/latest).
+**Играть онлайн, без установки:** [синтезатор](https://yagamy1990.github.io/jazz-synth/synth.html) ·
+[уроки джаза](https://yagamy1990.github.io/jazz-synth/) — открой в Chrome или Edge и подключи MIDI-клавиатуру.
+
+Скачать программу — в разделе [Releases](https://github.com/yagamy1990/jazz-synth/releases/latest).
 Подробная инструкция на русском: [docs/manual-ru.md](docs/manual-ru.md).
 
 ---
