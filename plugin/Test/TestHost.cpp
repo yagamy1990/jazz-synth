@@ -2,6 +2,7 @@
 // замерить громкость (RMS), включить автомастеринг на двух копиях, сохранить/восстановить состояние, записать WAV.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <array>
 
 using namespace juce;
 
@@ -16,14 +17,41 @@ static std::unique_ptr<AudioPluginInstance> load (AudioPluginFormatManager& fm, 
     return p;
 }
 
-static void setParam (AudioPluginInstance& p, const String& id, float value01)
+// VST3 отдаёт параметры не по строковому имени ("chords"), а по номеру — хэшу имени, как его считает JUCE
+static bool sameParam (const String& hostId, const String& id)
+{
+    return hostId == id || hostId == String ((uint32) id.hashCode() & 0x7fffffffu);
+}
+static bool setParam (AudioPluginInstance& p, const String& id, float value01)
 {
     for (auto* prm : p.getParameters())
         if (auto* h = dynamic_cast<HostedAudioProcessorParameter*> (prm))
-            if (h->getParameterID() == id) { h->setValueNotifyingHost (value01); return; }
+            if (sameParam (h->getParameterID(), id)) { h->setValueNotifyingHost (value01); return true; }
+    std::cout << "нет параметра " << id << std::endl;
+    return false;
 }
+static const char* kFxIds[] = { "drive", "crush", "eq", "filter", "comp", "phaser", "flanger", "chorus", "tremolo", "delay", "width", "reverb", "pan" };
+static void allFx (AudioPluginInstance& p, bool on) { for (auto* f : kFxIds) setParam (p, String (f) + "_on", on ? 1.0f : 0.0f); }
 
 struct Stats { double rms = 0, peak = 0; bool bad = false; };
+
+// сила частоты f в сигнале (алгоритм Гёрцеля) — «слышна ли нота»
+static double tone (const AudioBuffer<float>& b, int from, int to, double f, double sr)
+{
+    const double w = 2 * MathConstants<double>::pi * f / sr, c = 2 * std::cos (w);
+    double s1 = 0, s2 = 0;
+    for (int i = from; i < to; ++i) { const double x = 0.5 * (b.getSample (0, i) + b.getSample (1, i)), s = x + c * s1 - s2; s2 = s1; s1 = s; }
+    return std::sqrt (s1 * s1 + s2 * s2 - c * s1 * s2) / jmax (1, to - from);
+}
+// сколько нот аккорда C3–E3–G3–B3 звучит (ноты не тише 12% от самой громкой)
+static int chordNotes (const AudioBuffer<float>& b, double sr)
+{
+    const int notes[] = { 48, 52, 55, 59 };
+    double m[4], mx = 0;
+    for (int k = 0; k < 4; ++k) { m[k] = tone (b, (int) (0.25 * sr), (int) (0.85 * sr), 440 * std::pow (2.0, (notes[k] - 69) / 12.0), sr); mx = jmax (mx, m[k]); }
+    int n = 0; for (double x : m) if (x > 0.12 * mx && mx > 1e-6) ++n;
+    return n;
+}
 
 static Stats render (AudioPluginInstance& p, double sr, int bs, double seconds, std::function<void (MidiBuffer&, int64)> midiAt, AudioBuffer<float>* capture)
 {
@@ -67,6 +95,11 @@ int main (int argc, char** argv)
 
     int fails = 0;
     const int np = p->getNumPrograms();
+    if (std::getenv ("JL_PARAMS"))
+        for (auto* prm : p->getParameters())
+            if (auto* h = dynamic_cast<HostedAudioProcessorParameter*> (prm))
+                if (h->getName (60).containsIgnoreCase ("аккорд") || h->getName (60).containsIgnoreCase ("chord") || h->getName (60).containsIgnoreCase ("автомас"))
+                    std::cout << "param id='" << h->getParameterID() << "' name='" << h->getName (60) << "'" << std::endl;
     // каждый пресет: аккорд + короткая мелодия
     auto midiFn = [&] (MidiBuffer& mb, int64 pos)
     {
@@ -92,10 +125,76 @@ int main (int argc, char** argv)
                   << (st.bad ? "  NaN!" : "") << (silent ? "  ТИШИНА!" : "") << (st.peak > 4 ? "  ПЕРЕГРУЗ!" : "") << std::endl;
     }
 
+    // одноголосные пресеты: без «Играть аккордами» звучит одна нота аккорда, с ним — все
+    std::vector<int> monoPresets;
+    {
+        auto chordOnly = [&] (MidiBuffer& mb, int64 pos)
+        {
+            auto at = [&] (double t, const MidiMessage& m) { const int64 s = (int64) (t * sr); if (s >= pos && s < pos + bs) mb.addEvent (m, (int) (s - pos)); };
+            const int chord[] = { 48, 52, 55, 59 };
+            for (int i = 0; i < 4; ++i) { at (0.0 + i * 0.008, MidiMessage::noteOn (1, chord[i], (uint8) 100)); at (1.0, MidiMessage::noteOff (1, chord[i])); }
+        };
+        int chordFails = 0;
+        String line;
+        for (int i = 0; i < np; ++i)
+        {
+            int got[2];
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                p->setCurrentProgram (i); setParam (*p, "chords", (float) ch);
+                MessageManager::getInstance()->runDispatchLoopUntil (60);
+                allFx (*p, false);   // без эффектов: эхо и реверб не мешают считать ноты
+                MessageManager::getInstance()->runDispatchLoopUntil (60);
+                p->reset();
+                AudioBuffer<float> cap (2, (int) (sr * 1.2)); cap.clear();
+                render (*p, sr, bs, 1.2, chordOnly, &cap);
+                got[ch] = chordNotes (cap, sr);
+            }
+            if (got[0] <= 1 && got[1] >= 3) { monoPresets.push_back (i); line << i << " "; }
+            else if (got[0] <= 1 && got[1] <= 1) std::cout << "  " << i << " " << p->getProgramName (i) << ": аккорд не различить (шум, арпеджио или притяжение к гамме)" << std::endl;
+        }
+        setParam (*p, "chords", 0.0f);
+        std::cout << "одноголосные пресеты (1 нота из 4, с «Играть аккордами» — все): " << (int) monoPresets.size() << " [" << line.trim() << "]"
+                  << (chordFails ? "  FAIL" : "  OK") << std::endl;
+        if (chordFails || monoPresets.empty()) ++fails;
+    }
+
+    // сложная партия из файла событий (мс, статус, нота, сила) → WAV без и с «Играть аккордами»
+    if (argc >= 4 && ! monoPresets.empty())
+    {
+        auto js = JSON::parse (File (String::fromUTF8 (argv[3])));
+        std::vector<std::array<int, 4>> ev;
+        if (auto* a = js.getArray()) for (auto& e : *a) ev.push_back ({ (int) e[0], (int) e[1], (int) e[2], (int) e[3] });
+        const double len = ev.empty() ? 1 : ev.back()[0] / 1000.0 + 1.5;
+        auto play = [&] (MidiBuffer& mb, int64 pos)
+        {
+            for (auto& e : ev)
+            {
+                const int64 s = (int64) (e[0] / 1000.0 * sr);
+                if (s >= pos && s < pos + bs) mb.addEvent (e[3] > 0 ? MidiMessage::noteOn (1, e[2], (uint8) e[3]) : MidiMessage::noteOff (1, e[2]), (int) (s - pos));
+            }
+        };
+        const File dir = File (String::fromUTF8 (argv[2])).getParentDirectory();
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            p->setCurrentProgram (monoPresets[0]); MessageManager::getInstance()->runDispatchLoopUntil (150);
+            setParam (*p, "chords", (float) ch); MessageManager::getInstance()->runDispatchLoopUntil (60); p->reset();
+            AudioBuffer<float> cap (2, (int) (sr * len)); cap.clear();
+            auto st2 = render (*p, sr, bs, len, play, &cap);
+            const File f = dir.getChildFile (String ("plugin_complex_") + (ch ? "chords" : "mono") + ".wav"); f.deleteFile();
+            WavAudioFormat wav;
+            if (auto os = std::unique_ptr<OutputStream> (f.createOutputStream()))
+                if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (os.get(), sr, 2, 16, {}, 0)))
+                { os.release(); w->writeFromAudioSampleBuffer (cap, 0, cap.getNumSamples()); }
+            std::cout << "сложная партия, " << p->getProgramName (monoPresets[0]) << (ch ? ", аккорды" : ", одна нота") << ": peak=" << String (st2.peak, 3)
+                      << (st2.bad ? " NaN!" : "") << " → " << f.getFileName() << std::endl;
+            if (st2.bad) ++fails;
+        }
+        setParam (*p, "chords", 0.0f);
+    }
+
     // сцены и «кубик»: прогнать звук через все эффекты сразу
-    for (auto* prm : p->getParameters())
-        if (auto* h = dynamic_cast<HostedAudioProcessorParameter*> (prm))
-            if (h->getParameterID().endsWith ("_on")) h->setValueNotifyingHost (1.0f);
+    allFx (*p, true);
     MessageManager::getInstance()->runDispatchLoopUntil (300);
     auto all = render (*p, sr, bs, 4.0, midiFn, nullptr);
     std::cout << "все 13 эффектов сразу: rms50=" << String (all.rms, 3) << " peak=" << String (all.peak, 3) << (all.bad ? " NaN!" : "") << std::endl;

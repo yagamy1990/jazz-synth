@@ -120,7 +120,10 @@ function lessonScalePcs() {
 function staticChord() { return (st.prog.segs[st.staticSeg] || st.prog.segs[0]).chord; }
 
 // настройки звука (сохраняются): инструмент, эффекты для каждого инструмента, аккомпанемент
-const SND = Object.assign({ inst: SYNTH ? 'sw_lead' : 'ep', comp: 'ep', bass: 'upright', drums: 'sticks', vel: 'normal', oct: 0, fxBy: {} }, st.progress.snd || {});
+const SND = Object.assign({ inst: SYNTH ? 'sw_supersaw' : 'ep', comp: 'ep', bass: 'upright', drums: 'sticks', vel: 'normal', oct: 0, fxBy: {} }, st.progress.snd || {});
+if (!SND.polyBy || typeof SND.polyBy !== 'object') SND.polyBy = {};
+// одноголосный звук (лид, бас) играет одну ноту за раз; переключатель «Играть аккордами» снимает это ограничение
+function isMono(k) { const I = INSTR[k]; return !!(I && I.mono && !SND.polyBy[k]); }
 // разделение клавиатуры (только в программе-синтезаторе): левая рука — бас, правая — основной инструмент
 SND.split = Object.assign({ on: false, inst: 'sub_clean', point: 53, oct: 0, vol: 100 }, SND.split || {});
 st.progress.snd = SND;
@@ -1433,7 +1436,7 @@ function mtSchedule(b) {
       const e = ev[t.pIdx++], at = Math.max(ctx.currentTime, beatTime(e[0])), key = pre + e[2], old = MT.voices.get(key);
       if (e[1]) {
         if (old) { old.release(at); MT.voices.delete(key); }
-        if (I.mono) for (const [k, v] of MT.voices) if (k.startsWith(pre)) { v.release(at); MT.voices.delete(k); }
+        if (isMono(t.inst)) for (const [k, v] of MT.voices) if (k.startsWith(pre)) { v.release(at); MT.voices.delete(k); }
         if (!trackAudible(t)) continue;
         MT.voices.set(key, I.voice(e[2], e[3], at, trackChain(t).in));
         REC.vis.push({ m: e[2], t: at, end: null });
@@ -1608,7 +1611,7 @@ function drawEqs() {
 function previewTrack(t) {
   startApp(); if (!ctx) return;
   const I = INSTR[t.inst], first = t.events.find(e => e[1]), base = first ? first[2] : 60, at = ctx.currentTime + 0.03, c = trackChain(t);
-  (I.mono ? [0, 7, 12] : [0, 4, 7]).forEach((iv, i) => I.voice(base + iv, 90, at + i * 0.18, c.in).release(at + i * 0.18 + 0.3));
+  (isMono(t.inst) ? [0, 7, 12] : [0, 4, 7]).forEach((iv, i) => I.voice(base + iv, 90, at + i * 0.18, c.in).release(at + i * 0.18 + 0.3));
 }
 // выравнивание по сетке (квантизация): нажатия встают на ближайшую восьмую с учётом свинга,
 // длина нот сохраняется; исходная игра хранится, чтобы вернуть как было
@@ -1705,7 +1708,8 @@ const US = { voices: new Map(), held: new Set(), sustained: new Set(), lastMono:
 function splitNoteOn(midi, vel) {
   const I = INSTR[SND.split.inst], m = midi + 12 * SND.split.oct;
   let glideFrom = null;
-  if (I.mono) {
+  if (isMono(SND.split.inst)) {
+    if (US.held.size) monoHint(SND.split.inst);
     if (US.voices.size) glideFrom = US.lastMono;
     for (const k of [...US.voices.keys()]) splitRelease(k);
     US.lastMono = m;
@@ -1723,7 +1727,7 @@ function splitRelease(midi) {
 function splitNoteOff(midi) {
   US.held.delete(midi);
   const I = INSTR[SND.split.inst];
-  if (I.mono && midi + 12 * SND.split.oct === US.lastMono && US.held.size) { // легато, как у правой руки
+  if (isMono(SND.split.inst) && midi + 12 * SND.split.oct === US.lastMono && US.held.size) { // легато, как у правой руки
     const back = [...US.held].pop(), m = back + 12 * SND.split.oct;
     splitRelease(midi);
     US.voices.set(back, liveVoice(I, m, 90, bus.split, { glideFrom: US.lastMono }));
@@ -1740,7 +1744,8 @@ function noteOn(midi, vel) {
   if (splitOn() && midi < SND.split.point) { splitNoteOn(midi, vel); return; }
   const I = INSTR[SND.inst];
   let glideFrom = null;
-  if (I.mono) { // одноголосный инструмент: новая нота заменяет старую (с глайдом)
+  if (isMono(SND.inst)) { // одноголосный инструмент: новая нота заменяет старую (с глайдом)
+    if (U.held.size) monoHint(SND.inst);
     if (U.voices.size) glideFrom = U.lastMono;
     for (const m of [...U.voices.keys()]) releaseVoice(m);
     U.lastMono = midi;
@@ -1757,7 +1762,7 @@ function noteOff(midi) {
   U.held.delete(midi);
   analyzeOff(midi);
   const I = INSTR[SND.inst];
-  if (I.mono && midi === U.lastMono && U.held.size) { // легато: вернуться к ещё зажатой ноте
+  if (isMono(SND.inst) && midi === U.lastMono && U.held.size) { // легато: вернуться к ещё зажатой ноте
     const back = [...U.held].pop();
     releaseVoice(midi);
     U.voices.set(back, liveVoice(I, back, 90, bus.user, { glideFrom: midi }));
@@ -1766,6 +1771,13 @@ function noteOff(midi) {
   }
   if (U.sustain) U.sustained.add(midi); else releaseVoice(midi);
   dirty.keys = true;
+}
+// подсказка один раз на звук: зажал вторую клавишу, а звук одноголосный
+const monoHinted = new Set();
+function monoHint(k) {
+  if (monoHinted.has(k)) return;
+  monoHinted.add(k);
+  toast(`«${INSTR[k].name}» играет одну ноту за раз. Аккорды — переключатель «Играть аккордами» в окне «Звук»`, 6000);
 }
 function releaseVoice(midi) {
   const v = U.voices.get(midi);
@@ -2041,15 +2053,18 @@ const KN = { learn: -1, seq: false, got: new Set(), uiT: 0 };
 function knobCfg() {
   const k = st.progress.knobs || (st.progress.knobs = { map: {}, auto: true });
   if (!k.map) k.map = {};
+  if (!Array.isArray(k.off)) k.off = [];   // ручки, отключённые крестиком: сами больше не подключаются
   return k;
 }
+const knobsOn = K => K.on !== false;
 const knobFree = (K, i) => !Object.values(K.map).includes(i);
 function knobCC(cc, v) {
   const K = knobCfg();
+  if (!knobsOn(K)) return false;   // крутилки отключены: ручки клавиатуры не трогают эффекты
   if (KN.learn >= 0 && !KNOB_SKIP.has(cc)) {
     if (!KN.got.has(cc)) {  // новая ручка → в текущий эффект (в режиме «по очереди» — дальше по списку)
       for (const c of Object.keys(K.map)) if (K.map[c] === KN.learn || +c === cc) delete K.map[c];
-      K.map[cc] = KN.learn; KN.got.add(cc);
+      K.map[cc] = KN.learn; KN.got.add(cc); K.off = K.off.filter(c => c !== cc);
       const nm = KNOBS[KN.learn].name;
       if (KN.seq && KN.learn < KNOBS.length - 1) {
         KN.learn++;
@@ -2058,7 +2073,7 @@ function knobCC(cc, v) {
       save(); renderKnobs();
     }
   } else if (K.map[cc] == null) {
-    if (K.auto === false || KNOB_SKIP.has(cc)) return false;
+    if (K.auto === false || KNOB_SKIP.has(cc) || K.off.includes(cc)) return false;
     let i = KNOB_GM[cc];
     if (i == null) { const bank = KNOB_BANKS.find(b => b.includes(cc)); if (bank) i = bank.indexOf(cc); }
     if (i == null || !knobFree(K, i)) i = KNOBS.findIndex((_, j) => knobFree(K, j));
@@ -2082,31 +2097,58 @@ function renderKnobs() {
   const box = $('knobRows'); if (!box) return;
   const K = knobCfg(), F = curFx(), by = {};
   for (const [c, i] of Object.entries(K.map)) (by[i] = by[i] || []).push('CC ' + c);
+  const on = knobsOn(K);
+  box.classList.toggle('knoff', !on);
   box.innerHTML = KNOBS.map((k, i) => `<div class="knrow${KN.learn === i ? ' learning' : ''}"><b>${i + 1}</b><span class="kn">${k.name}</span>` +
     `<i class="kbar"><i style="width:${Math.round(clamp(k.get(F), 0, 1) * 100)}%"></i></i>` +
     `<span class="kcc" title="Номер ручки (CC)">${by[i] ? by[i].join(', ') : '—'}</span>` +
-    `<button class="mini" data-kl="${i}" title="Нажми и покрути ручку — она будет управлять «${k.name}»">${KN.learn === i && !KN.seq ? 'жду…' : 'учить'}</button></div>`).join('');
-  $('knLearn').textContent = KN.learn < 0 ? '🎛 Подключить крутилки'
-    : KN.seq ? `Крути ручку №${KN.learn + 1} → «${KNOBS[KN.learn].name}» (нажми — хватит)` : 'Жду ручку… (нажми — отмена)';
-  $('knLearn').classList.toggle('on', KN.learn >= 0);
+    `<button class="mini" data-kl="${i}" title="Нажми и покрути ручку — она будет управлять «${k.name}»">${KN.learn === i && !KN.seq ? 'жду…' : 'учить'}</button>` +
+    (by[i] ? `<button class="mini kx" data-kx="${i}" title="Отключить ручку от «${k.name}»">✕</button>` : '<span></span>') + '</div>').join('');
+  $('knLearn').textContent = on ? '🎛 Отключить крутилки' : '🎛 Подключить крутилки';
+  $('knLearn').classList.toggle('on', on);
+  $('knLearn').title = on ? 'Ручки на клавиатуре управляют эффектами. Нажми, чтобы отключить их все'
+    : 'Нажми и покрути по очереди ручки на клавиатуре: первая станет «Реверб», вторая — «Эхо»…';
+  const s = $('knStatus');
+  if (s) {
+    s.hidden = KN.learn < 0;
+    s.innerHTML = KN.learn < 0 ? '' : (KN.seq ? `Крути ручку №${KN.learn + 1} → «${KNOBS[KN.learn].name}»` : `Жду ручку для «${KNOBS[KN.learn].name}»…`) +
+      ' <button class="mini" data-kstop="1">готово</button>';
+  }
   $('knAuto').checked = K.auto !== false;
 }
 function bindKnobs() {
   if (!$('knobBox')) return;
   const go = (i, seq) => { KN.learn = i; KN.seq = seq; KN.got = new Set(); renderKnobs(); };
   $('knLearn').onclick = () => {
-    if (KN.learn >= 0) { go(-1, false); return; }
+    const K = knobCfg();
+    if (knobsOn(K)) {   // горит «Отключить крутилки» → ручки клавиатуры больше не трогают эффекты
+      K.on = false; save(); go(-1, false);
+      toast('Крутилки отключены: ручки на клавиатуре больше не меняют эффекты. Включить — «Подключить крутилки»', 5000);
+      return;
+    }
+    K.on = true; save();
     startApp(); go(0, true);
     if (!MIDI.names.length) { toast('MIDI-клавиатура не найдена. Подключи её по USB — и крути ручки, программа ждёт', 6000); return; }
     toast('Покрути по очереди ручки на клавиатуре: первая станет «Реверб», вторая — «Эхо», третья — «Хорус»… Хватит — нажми кнопку ещё раз', 7000);
   };
   $('knobRows').onclick = e => {
+    const x = e.target.closest('[data-kx]');
+    if (x) {   // крестик: отключить ручку (или ручки) от этого эффекта
+      const K = knobCfg(), i = +x.dataset.kx, ccs = Object.keys(K.map).filter(c => K.map[c] === i).map(Number);
+      for (const c of ccs) { delete K.map[c]; if (!K.off.includes(c)) K.off.push(c); }
+      if (KN.learn === i && !KN.seq) KN.learn = -1;
+      save(); renderKnobs();
+      toast(`Ручка ${ccs.map(c => 'CC ' + c).join(', ')} отключена от «${KNOBS[i].name}». Подключить снова — «учить»`, 5000);
+      return;
+    }
     const b = e.target.closest('[data-kl]'); if (!b) return;
     const i = +b.dataset.kl;
+    if (!knobsOn(knobCfg())) { knobCfg().on = true; save(); }
     if (KN.learn === i && !KN.seq) go(-1, false); else { startApp(); go(i, false); toast(`Покрути ручку, которая будет управлять «${KNOBS[i].name}»`); }
   };
   $('knAuto').onchange = () => { knobCfg().auto = $('knAuto').checked; save(); };
-  $('knClear').onclick = () => { knobCfg().map = {}; go(-1, false); save(); toast('Назначения ручек сброшены'); };
+  $('knClear').onclick = () => { const K = knobCfg(); K.map = {}; K.off = []; go(-1, false); save(); toast('Назначения ручек сброшены'); };
+  if ($('knStatus')) $('knStatus').onclick = e => { if (e.target.closest('[data-kstop]')) go(-1, false); };
   renderKnobs();
 }
 
@@ -2658,9 +2700,10 @@ function renderInstGrid() {
   if (mk) list.sort(mkSort);  // слева крупные (низкие), справа мелкие (высокие)
   $('instGrid').innerHTML = list.map(([k, i]) => {
     const m = mk && mkOf(k), on = k === SND.inst ? ' on' : '';
-    if (!m) return `<button data-inst="${k}" class="${on}">${i.name}</button>`;
+    const one = isMono(k) ? '<i class="one" title="Одноголосный звук: играет одну ноту за раз">1 нота</i>' : '';
+    if (!m) return `<button data-inst="${k}" class="${on}">${i.name}${one}</button>`;
     return `<button data-inst="${k}" class="mk-tile t-${m.tier}${on}" title="${i.name}: ${MK_TIER[m.tier].d}">` +
-      `<span class="ph">${mkImg(k)}</span><i class="mk-badge">${MK_TIER[m.tier].n}</i><span class="nm">${i.name}</span></button>`;
+      `<span class="ph">${mkImg(k)}</span><i class="mk-badge">${MK_TIER[m.tier].n}</i>${one}<span class="nm">${i.name}</span></button>`;
   }).join('') + (tab === 'exp' ? `<div class="exp-hint">Странные шумовые звуки, которые <b>не фальшивят</b>: любая клавиша
     сама притягивается к ближайшей ноте гаммы, которая звучит сейчас (а у «Гула пещеры», «Хора» и «Радиоэфира» — к звуку аккорда).
     Их арпеджио и «капли» тоже идут только по нотам гаммы. Включи грув — звуки будут подстраиваться под каждый аккорд.</div>` : tab === 'space' ? `<div class="exp-hint">Звуки космоса и фантастики:
@@ -2696,6 +2739,13 @@ function buildDrawer() {
     renderSound(); applyFx(); saveSoon(); demo();
   };
   $('velCurve').onchange = () => { SND.vel = $('velCurve').value; saveSoon(); };
+  if ($('monoPoly')) $('monoPoly').onchange = () => {
+    const k = SND.inst;
+    if ($('monoPoly').checked) SND.polyBy[k] = true; else delete SND.polyBy[k];
+    if (ctx) for (const m of [...U.voices.keys()]) releaseVoice(m);
+    U.lastMono = null; renderSound(); saveSoon();
+    toast($('monoPoly').checked ? `«${INSTR[k].name}»: можно играть аккорды` : `«${INSTR[k].name}»: снова одна нота за раз, с плавным переходом между нотами`);
+  };
   $('octDn').onclick = () => { SND.oct = clamp(SND.oct - 1, -3, 3); renderSound(); saveSoon(); };
   $('octUp').onclick = () => { SND.oct = clamp(SND.oct + 1, -3, 3); renderSound(); saveSoon(); };
   $('compInst').onchange = () => { SND.comp = $('compInst').value; saveSoon(); };
@@ -2757,6 +2807,7 @@ function renderSound(light) {  // light — только эффекты (ког�
   const F = curFx();
   if (!light) { renderInstGrid(); renderMonkeyBits(); renderKnobs(); }
   $('fxFor').textContent = INSTR[SND.inst].name;
+  if (!light && $('monoRow')) { $('monoRow').hidden = !INSTR[SND.inst].mono; $('monoPoly').checked = !!SND.polyBy[SND.inst]; }
   $('instLabel').textContent = INSTR[SND.inst].name;
   $('velCurve').value = SND.vel; $('octVal').textContent = (SND.oct > 0 ? '+' : '') + SND.oct;
   $('compInst').value = INSTR[SND.comp] ? SND.comp : 'ep'; $('bassType').value = SND.bass; $('drumType').value = SND.drums;
@@ -2792,7 +2843,7 @@ function demo() {
   startApp();
   if (!ctx) return;
   const I = INSTR[SND.inst], base = I.role === 'bass' ? 36 : 60, t = ctx.currentTime + 0.03, v = I.voice;
-  if (I.mono || I.role === 'perc') {
+  if (isMono(SND.inst) || I.role === 'perc') {
     [0, 7, 12].forEach((iv, i) => v(base + iv, 95, t + i * 0.3, bus.user).release(t + i * 0.3 + 0.25));
     return;
   }

@@ -342,13 +342,23 @@ body.monkey.synth .instgrid { grid-template-columns: repeat(auto-fill, minmax(10
 button.hbtn { padding: 3px 8px; }
 /* ---------- крутилки ---------- */
 .knrows { display: grid; gap: 3px; margin: 8px 0; }
-.knrow { display: grid; grid-template-columns: 16px 78px 1fr 70px 50px; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); padding: 2px 4px; border-radius: 6px; }
+.knrow { display: grid; grid-template-columns: 16px 78px 1fr 70px 50px 24px; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); padding: 2px 4px; border-radius: 6px; }
 .knrow b { color: var(--accent); text-align: center; }
 .knrow .kn { color: var(--text); }
 .knrow .kbar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; display: block; }
 .knrow .kbar i { display: block; height: 100%; background: var(--accent); transition: width .1s; }
 .knrow .kcc { font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .knrow button.mini { margin: 0; }
+.knrow button.kx { padding: 2px 0; color: var(--dim); }
+.knrow button.kx:hover { color: #ff6b6b; border-color: #ff6b6b; }
+.knrows.knoff { opacity: .45; }
+.knstatus { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #3a2c12; color: var(--accent); font-size: 13px; }
+.knstatus button.mini { margin: 0 0 0 6px; }
+.instgrid button i.one { font-style: normal; font-size: 10px; font-weight: 600; margin-left: 6px; padding: 0 5px; border-radius: 6px;
+  border: 1px solid var(--dim); color: var(--dim); white-space: nowrap; vertical-align: 1px; }
+.instgrid button.mk-tile i.one { position: absolute; top: 5px; right: 5px; margin: 0; background: #000a; }
+.mono-row[hidden], .knstatus[hidden] { display: none; }
+.mono-row { margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel2); font-size: 13px; }
 .knrow.learning { background: #3a2c12; box-shadow: inset 0 0 0 1px var(--accent); animation: knp 1s infinite; }
 @keyframes knp { 50% { background: #241b0c; } }
 #knLearn.on { background: var(--accent); color: #1a1308; }

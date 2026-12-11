@@ -138,6 +138,7 @@
   <h4>Инструмент <span class="small">(клик — послушать)</span></h4>
   <div id="instTabs" class="insttabs"></div>
   <div id="instGrid" class="instgrid"></div>
+  <div id="monoRow" class="dr-row mono-row" hidden><span>🎵 Этот звук играет одну ноту за раз, как настоящий лид или бас. Играть аккордами</span><label class="sw"><input type="checkbox" id="monoPoly"><span></span></label></div>
   <h4>Клавиатура</h4>
   <div class="dr-row"><span>Чувствительность</span><select id="velCurve"></select></div>
   <div class="dr-row"><span>Сдвиг октавы для MIDI</span>
@@ -152,6 +153,7 @@
   <h4>Крутилки на MIDI-клавиатуре <span class="small">(8 главных эффектов)</span></h4>
   <div id="knobBox" class="knobbox">
     <button id="knLearn" class="primary-outline wide">🎛 Подключить крутилки</button>
+    <div id="knStatus" class="knstatus" hidden></div>
     <div class="small">Нажми и покрути по очереди ручки на клавиатуре: первая станет «Реверб», вторая — «Эхо» и так далее
       (так же работает Multilink в FL Studio). Можно и без настройки: новая ручка сама подключается к следующему свободному
       эффекту. Колесо модуляции — вибрато, колесо высоты — подтяжка ноты, кнопки Program ± листают звуки.</div>

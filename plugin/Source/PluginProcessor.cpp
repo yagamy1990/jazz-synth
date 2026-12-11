@@ -65,6 +65,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout JazzSynthProcessor::createLa
     L.add (std::make_unique<AudioParameterFloat> (ParameterID { "vibrato", 1 }, T ("Вибрато"), NormalisableRange<float> (0, 60, 1), 0.0f,
                                                   AudioParameterFloatAttributes().withLabel (T ("цент"))));
     L.add (std::make_unique<AudioParameterBool> (ParameterID { "auto", 1 }, T ("Автомастеринг"), false));
+    L.add (std::make_unique<AudioParameterBool> (ParameterID { "chords", 1 }, T ("Играть аккордами"), false));
     StringArray roles; for (auto* r : kRoleChoices) roles.add (T (r));
     L.add (std::make_unique<AudioParameterChoice> (ParameterID { "role", 1 }, T ("Роль в миксе"), roles, 0));
     StringArray keys { T ("Авто") }; for (auto* k : kKeyNames) keys.add (k);
@@ -121,6 +122,8 @@ JazzSynthProcessor::JazzSynthProcessor()
     pGlide = apvts.getRawParameterValue ("glide"); pVib = apvts.getRawParameterValue ("vibrato");
     pOctave = apvts.getRawParameterValue ("octave"); pAuto = apvts.getRawParameterValue ("auto"); pRole = apvts.getRawParameterValue ("role");
     pHKey = apvts.getRawParameterValue ("hkey"); pHScale = apvts.getRawParameterValue ("hscale");
+    pChords = apvts.getRawParameterValue ("chords");
+    for (auto& c : ccOff) c.store (false);
     // эффекты пресета по умолчанию
     appliedPreset = currentPreset();
     if (juce::isPositiveAndBelow (appliedPreset, (int) patches.size())) applyFxVar (patches[(size_t) appliedPreset].fx, false);
@@ -239,7 +242,7 @@ void JazzSynthProcessor::noteOn (int note, float vel)
             }
         }
     };
-    if (P.mono)
+    if (P.mono && pChords->load() < 0.5f)
     {
         monoHeld.erase (std::remove (monoHeld.begin(), monoHeld.end(), keyNote), monoHeld.end());
         bool sounding = false;
@@ -269,7 +272,7 @@ void JazzSynthProcessor::noteOff (int note)
 {
     note = juce::jlimit (0, 127, note + 12 * juce::roundToInt (pOctave->load()));
     const int pi = currentPreset();
-    const bool mono = juce::isPositiveAndBelow (pi, (int) patches.size()) && patches[(size_t) pi].mono;
+    const bool mono = isMonoNow (pi);
     if (mono && ! monoHeld.empty())
     {
         const bool wasTop = monoHeld.back() == note;
@@ -334,17 +337,18 @@ void JazzSynthProcessor::startKnobLearn()
 }
 void JazzSynthProcessor::onKnobCC (int cc, int value)
 {
-    if (! juce::isPositiveAndBelow (cc, 128) || knobSkip (cc)) return;
+    if (! juce::isPositiveAndBelow (cc, 128) || knobSkip (cc) || ! knobsOn.load()) return;
     const int L = knobLearn.load();
     if (L >= 0 && ! learnGot[cc].load())
     {
         for (auto& c : ccSlot) if (c.load() == L) c.store (-1);
-        ccSlot[cc].store (L); learnGot[cc].store (true);
+        ccSlot[cc].store (L); learnGot[cc].store (true); ccOff[cc].store (false);
         knobLearn.store (L < NKNOB - 1 ? L + 1 : -1);
         knobMapDirty.store (true);
     }
     else if (ccSlot[cc].load() < 0)
     {
+        if (ccOff[cc].load()) return;   // ручку отключили крестиком — сама не подключается
         static const int banks[][NKNOB] = { { 70, 71, 72, 73, 74, 75, 76, 77 }, { 21, 22, 23, 24, 25, 26, 27, 28 }, { 74, 71, 76, 77, 93, 18, 19, 16 },
                                             { 14, 15, 16, 17, 18, 19, 20, 21 }, { 102, 103, 104, 105, 106, 107, 108, 109 } };
         auto taken = [this] (int s) { for (auto& c : ccSlot) if (c.load() == s) return true; return false; };
@@ -387,9 +391,12 @@ void JazzSynthProcessor::applyKnobs()
 }
 void JazzSynthProcessor::storeKnobMap()
 {
-    juce::StringArray a;
+    juce::StringArray a, off;
     for (int c = 0; c < 128; ++c) if (ccSlot[c].load() >= 0) a.add (juce::String (c) + ":" + juce::String (ccSlot[c].load()));
+    for (int c = 0; c < 128; ++c) if (ccOff[c].load()) off.add (juce::String (c));
     apvts.state.setProperty ("knobmap", a.joinIntoString (","), nullptr);   // сохраняется вместе с проектом FL
+    apvts.state.setProperty ("knoboff", off.joinIntoString (","), nullptr);
+    apvts.state.setProperty ("knobson", knobsOn.load(), nullptr);
 }
 void JazzSynthProcessor::loadKnobMap()
 {
@@ -399,10 +406,37 @@ void JazzSynthProcessor::loadKnobMap()
         const int cc = t.upToFirstOccurrenceOf (":", false, false).getIntValue(), s = t.fromFirstOccurrenceOf (":", false, false).getIntValue();
         if (juce::isPositiveAndBelow (cc, 128) && juce::isPositiveAndBelow (s, NKNOB)) ccSlot[cc].store (s);
     }
+    for (auto& c : ccOff) c.store (false);
+    for (auto& t : juce::StringArray::fromTokens (apvts.state.getProperty ("knoboff").toString(), ",", ""))
+        if (juce::isPositiveAndBelow (t.getIntValue(), 128)) ccOff[t.getIntValue()].store (true);
+    knobsOn.store ((bool) apvts.state.getProperty ("knobson", true));
+}
+void JazzSynthProcessor::setKnobsEnabled (bool on)
+{
+    knobsOn.store (on);
+    if (! on) knobLearn.store (-1);
+    storeKnobMap();
+}
+juce::String JazzSynthProcessor::knobCCs (int slot) const
+{
+    juce::StringArray cc;
+    for (int c = 0; c < 128; ++c) if (ccSlot[c].load() == slot) cc.add ("CC " + juce::String (c));
+    return cc.joinIntoString (", ");
+}
+void JazzSynthProcessor::disconnectKnob (int slot)
+{
+    for (int c = 0; c < 128; ++c) if (ccSlot[c].load() == slot) { ccSlot[c].store (-1); ccOff[c].store (true); }
+    if (knobLearn.load() == slot) knobLearn.store (-1);
+    storeKnobMap();
+}
+bool JazzSynthProcessor::isMonoNow (int preset) const
+{
+    return juce::isPositiveAndBelow (preset, (int) patches.size()) && patches[(size_t) preset].mono && pChords->load() < 0.5f;
 }
 void JazzSynthProcessor::clearKnobs()
 {
     for (auto& c : ccSlot) c.store (-1);
+    for (auto& c : ccOff) c.store (false);
     knobLearn.store (-1);
     storeKnobMap();
 }

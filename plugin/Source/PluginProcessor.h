@@ -63,6 +63,13 @@ public:
     juce::String knobSummary() const;
     int knobCount() const;
     void clearKnobs();
+    // кнопка «Подключить / Отключить крутилки» и крестик у каждой ручки
+    bool knobsEnabled() const { return knobsOn.load(); }
+    void setKnobsEnabled (bool on);
+    juce::String knobCCs (int slot) const;   // «CC 70, CC 21» или пусто
+    void disconnectKnob (int slot);           // ручки этого эффекта отключаются и сами больше не подключаются
+    // одноголосный пресет (лид, бас): одна нота за раз, пока не включено «Играть аккордами»
+    bool isMonoNow (int preset) const;
 
 private:
     void onKnobCC (int cc, int value);   // аудиопоток: только запоминает
@@ -74,6 +81,8 @@ private:
     std::atomic<int> knobLearn { -1 };
     std::atomic<float> knobPending[NKNOB];
     std::atomic<bool> knobMapDirty { false };
+    std::atomic<bool> knobsOn { true };
+    std::atomic<bool> ccOff[128];
     struct KnobTimer : juce::Timer { std::function<void()> fn; void timerCallback() override { fn(); } } knobTimer;
 
     void timerCallback() override;
@@ -104,7 +113,7 @@ private:
     std::atomic<float> outLevel { -90 };
     float levelSmooth = -90;
     juce::AudioBuffer<float> work;
-    std::atomic<float>* pPreset, * pVolume, * pAttack, * pRelease, * pBright, * pReso, * pGlide, * pVib, * pOctave, * pAuto, * pRole, * pHKey, * pHScale;
+    std::atomic<float>* pPreset, * pVolume, * pAttack, * pRelease, * pBright, * pReso, * pGlide, * pVib, * pOctave, * pAuto, * pRole, * pHKey, * pHScale, * pChords;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (JazzSynthProcessor)
 };

@@ -90,6 +90,19 @@ struct TgLink : public juce::Button
     void paintButton (juce::Graphics&, bool over, bool down) override;
     void clicked() override { url.launchInDefaultBrowser(); }
 };
+// список крутилок (всплывает по кнопке ☰): какая ручка клавиатуры на каком эффекте, крестик — отключить ручку
+struct KnobList : public juce::Component, private juce::Timer
+{
+    explicit KnobList (JazzSynthProcessor&);
+    void resized() override;
+    void paint (juce::Graphics&) override;
+private:
+    void timerCallback() override;
+    JazzSynthProcessor& proc;
+    juce::OwnedArray<juce::Label> names, ccs;
+    juce::OwnedArray<juce::TextButton> xs;
+    juce::TextButton clearBtn;
+};
 } // namespace ui
 
 // всё содержимое окна плагина; при смене языка оно создаётся заново (так обновляются все подписи)
@@ -129,7 +142,10 @@ private:
     juce::Component fxHolder;
     juce::Viewport fxView;
     juce::OwnedArray<ui::FxCard> cards;
-    juce::TextButton autoBtn, knobBtn;
+    juce::TextButton autoBtn, knobBtn, knobListBtn { juce::String::fromUTF8 ("\xe2\x98\xb0") };
+    juce::ToggleButton chordsBtn;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> chordsAtt;
+    bool shownChords = false, shownMonoRow = false;
     juce::TooltipWindow tips { this, 500 };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoAtt;
     juce::MidiKeyboardComponent keyboard;

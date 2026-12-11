@@ -466,12 +466,26 @@ EditorBody::EditorBody (JazzSynthProcessor& p)
     const int pi = proc.currentPreset();
     showCategory (juce::isPositiveAndBelow (pi, (int) proc.patches.size()) ? proc.patches[(size_t) pi].cat : "keys");
     setSize (1180, 830);
+    // горит «Отключить крутилки» — ручки клавиатуры управляют эффектами; нажал — отключились.
+    // «Подключить крутилки» — включает их и ждёт, пока крутишь ручки по очереди
     knobBtn.onClick = [this] {
-        if (proc.knobLearnSlot() >= 0) proc.stopKnobLearn();
-        else if (juce::ModifierKeys::currentModifiers.isPopupMenu() || juce::ModifierKeys::currentModifiers.isShiftDown()) proc.clearKnobs();
-        else proc.startKnobLearn();
+        if (proc.knobsEnabled()) proc.setKnobsEnabled (false);
+        else { proc.setKnobsEnabled (true); proc.startKnobLearn(); }
+        timerCallback();
     };
     addAndMakeVisible (knobBtn);
+    knobListBtn.setTooltip (T ("Какая ручка на каком эффекте. Крестик отключает ручку от клавиатуры"));
+    knobListBtn.onClick = [this] {
+        juce::CallOutBox::launchAsynchronously (std::make_unique<ui::KnobList> (proc), knobListBtn.getScreenBounds(), nullptr);
+    };
+    addAndMakeVisible (knobListBtn);
+    chordsBtn.setButtonText (T ("Играть аккордами"));
+    chordsBtn.setTooltip (T ("Этот звук играет одну ноту за раз, как настоящий лид или бас. Включи, чтобы играть аккорды"));
+    chordsBtn.setColour (juce::ToggleButton::textColourId, ui::text);
+    chordsBtn.setColour (juce::ToggleButton::tickColourId, ui::accent);
+    chordsAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (st, "chords", chordsBtn);
+    addChildComponent (chordsBtn);
+    shownChords = proc.apvts.getRawParameterValue ("chords")->load() > 0.5f;
     startTimerHz (8);
     timerCallback();
 }
@@ -505,7 +519,9 @@ void EditorBody::showCategory (const juce::String& cat)
     {
         const auto& P = proc.patches[(size_t) i];
         auto* m = mk ? ui::monkeyFor (P.id) : nullptr;
-        juce::Button* b = m ? static_cast<juce::Button*> (new ui::PresetTile (T (P.name), m)) : static_cast<juce::Button*> (new juce::TextButton (T (P.name)));
+        const auto nm = T (P.name) + (proc.isMonoNow (i) ? juce::String::fromUTF8 (" \xc2\xb7 ") + T ("1 нота") : juce::String());
+        juce::Button* b = m ? static_cast<juce::Button*> (new ui::PresetTile (nm, m)) : static_cast<juce::Button*> (new juce::TextButton (nm));
+        if (proc.isMonoNow (i) && ! m) b->setTooltip (T ("Одноголосный звук: играет одну ноту за раз"));
         if (m) b->setTooltip (T (P.name) + T (": ") + ui::tierWord (m->tier) + T (" звук"));
         presetBtns.add (b);
         b->onClick = [this, i] { proc.setPreset (i); refreshPresetButtons(); };
@@ -608,6 +624,12 @@ void EditorBody::resized()
     left.removeFromTop (8);
     const bool mk = ui::monkeyTheme();
     if (mk) left.removeFromTop (44);   // место под подсказку «крупная — низкий звук…»
+    {   // одноголосный пресет: переключатель «Играть аккордами»
+        const int cur = proc.currentPreset();
+        shownMonoRow = juce::isPositiveAndBelow (cur, (int) proc.patches.size()) && proc.patches[(size_t) cur].mono;
+        chordsBtn.setVisible (shownMonoRow);
+        if (shownMonoRow) { chordsBtn.setBounds (left.removeFromBottom (26)); left.removeFromBottom (4); }
+    }
     if (curCat == "exp")
     {   // тональность, к которой подстраиваются экспериментальные звуки
         auto h = left.removeFromBottom (46);
@@ -626,7 +648,8 @@ void EditorBody::resized()
     presetHolder.setSize (left.getWidth() - 12, ((presetBtns.size() + cols - 1) / cols) * (bh + 4));
 
     soundTitle.setBounds (18, 578, 200, 20);
-    knobBtn.setBounds (222, 572, 190, 26);
+    knobBtn.setBounds (222, 572, 160, 26);
+    knobListBtn.setBounds (386, 572, 26, 26);
     for (int k = 0; k < knobs.size(); ++k) knobs[k]->setBounds (18 + k * 66, 600, 62, 96);
 
     fxTitle.setBounds (432, 70, 90, 30);
@@ -674,14 +697,23 @@ void EditorBody::timerCallback()
         }
         refreshPresetButtons();
     }
-    {   // крутилки: в режиме обучения кнопка подсказывает, какую ручку крутить
-        const int L = proc.knobLearnSlot();
-        const auto t = L >= 0 ? T ("Крути ручку ") + juce::String (L + 1) + T (": ") + JazzSynthProcessor::knobName (L)
-                              : T ("Крутилки MIDI (") + juce::String (proc.knobCount()) + T (")");
+    {   // крутилки: горит «Отключить крутилки», пока ручки клавиатуры работают; в режиме обучения заголовок подсказывает, какую крутить
+        const bool kon = proc.knobsEnabled();
+        const auto t = kon ? T ("Отключить крутилки") : T ("Подключить крутилки");
         if (knobBtn.getButtonText() != t) knobBtn.setButtonText (t);
-        knobBtn.setToggleState (L >= 0, juce::dontSendNotification);
-        knobBtn.setTooltip (T ("Нажми и крути по очереди ручки на MIDI-клавиатуре: 1-я станет «Реверб», 2-я «Эхо» и т.д. ")
-                            + T ("Без настройки новые ручки подключаются сами. Shift+клик — сбросить.\n") + proc.knobSummary());
+        knobBtn.setToggleState (kon, juce::dontSendNotification);
+        knobBtn.setTooltip ((kon ? T ("Ручки на клавиатуре управляют эффектами. Нажми, чтобы отключить их все\n")
+                                 : T ("Нажми и крути по очереди ручки на MIDI-клавиатуре: 1-я станет «Реверб», 2-я «Эхо» и т.д.\n")) + proc.knobSummary());
+        const int L = proc.knobLearnSlot();
+        const auto st = L >= 0 ? T ("Крути ручку ") + juce::String (L + 1) + T (": ") + JazzSynthProcessor::knobName (L) : T ("Звук");
+        if (soundTitle.getText() != st) soundTitle.setText (st, juce::dontSendNotification);
+        soundTitle.setColour (juce::Label::textColourId, L >= 0 ? ui::accent : ui::text);
+    }
+    {   // «Играть аккордами» переключили (здесь или из автоматизации FL) — обновить значки «1 нота»
+        const bool ch = proc.apvts.getRawParameterValue ("chords")->load() > 0.5f;
+        if (ch != shownChords) { shownChords = ch; showCategory (curCat); }
+        const bool monoRow = juce::isPositiveAndBelow (cur, (int) proc.patches.size()) && proc.patches[(size_t) cur].mono;
+        if (monoRow != shownMonoRow) resized();
     }
     if (hInfo.isVisible()) hInfo.setText (T ("Звучит в: ") + proc.harmonyText(), juce::dontSendNotification);
     meter = juce::jmax (proc.outLevelDb(), meter - 3.0f);
@@ -709,6 +741,55 @@ void EditorBody::timerCallback()
     }
     autoInfo.setText (s, juce::dontSendNotification);
 }
+
+// ---------------------------------------------------------------------
+namespace ui
+{
+KnobList::KnobList (JazzSynthProcessor& p) : proc (p)
+{
+    for (int i = 0; i < JazzSynthProcessor::NKNOB; ++i)
+    {
+        auto* n = names.add (new juce::Label ({}, juce::String (i + 1) + ". " + JazzSynthProcessor::knobName (i)));
+        auto* c = ccs.add (new juce::Label());
+        auto* x = xs.add (new juce::TextButton (juce::String::fromUTF8 ("\xe2\x9c\x95")));
+        n->setColour (juce::Label::textColourId, text);
+        c->setColour (juce::Label::textColourId, dim);
+        c->setJustificationType (juce::Justification::centredRight);
+        x->setTooltip (T ("Отключить ручку от эффекта") + T (": ") + JazzSynthProcessor::knobName (i));
+        x->onClick = [this, i] { proc.disconnectKnob (i); timerCallback(); };
+        for (juce::Component* q : { (juce::Component*) n, (juce::Component*) c, (juce::Component*) x }) addAndMakeVisible (q);
+    }
+    clearBtn.setButtonText (T ("сбросить назначения ручек"));
+    clearBtn.onClick = [this] { proc.clearKnobs(); timerCallback(); };
+    addAndMakeVisible (clearBtn);
+    setSize (300, JazzSynthProcessor::NKNOB * 26 + 44);
+    timerCallback();
+    startTimerHz (4);
+}
+void KnobList::paint (juce::Graphics& g) { g.fillAll (panel); }
+void KnobList::resized()
+{
+    for (int i = 0; i < names.size(); ++i)
+    {
+        auto r = juce::Rectangle<int> (6, 6 + i * 26, getWidth() - 12, 24);
+        xs[i]->setBounds (r.removeFromRight (26));
+        ccs[i]->setBounds (r.removeFromRight (100));
+        names[i]->setBounds (r);
+    }
+    clearBtn.setBounds (6, getHeight() - 34, getWidth() - 12, 26);
+}
+void KnobList::timerCallback()
+{
+    for (int i = 0; i < names.size(); ++i)
+    {
+        const auto c = proc.knobCCs (i);
+        ccs[i]->setText (c.isEmpty() ? juce::String ("-") : c, juce::dontSendNotification);
+        xs[i]->setEnabled (c.isNotEmpty());
+        names[i]->setColour (juce::Label::textColourId, proc.knobLearnSlot() == i ? accent : text);
+    }
+    setAlpha (proc.knobsEnabled() ? 1.0f : 0.55f);
+}
+} // namespace ui
 
 // ---------------------------------------------------------------------
 JazzSynthEditor::JazzSynthEditor (JazzSynthProcessor& p) : AudioProcessorEditor (p), proc (p) { rebuild(); }
