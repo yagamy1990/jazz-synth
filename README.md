@@ -36,7 +36,7 @@ Your settings and recorded tracks stay in your browser. (Safari and Firefox don'
 
 | | Windows 10 / 11 | macOS 10.15 Catalina and newer |
 |---|---|---|
-| **Jazz Synth** (standalone app) | [JazzSynth-1.5.2-Windows-x64.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-1.5.2-Windows-x64.zip) | [JazzSynth-1.5.2-Mac-Catalina.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-1.5.2-Mac-Catalina.zip) |
+| **Jazz Synth** (standalone app) | [JazzSynth-1.5.3-Windows-x64.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-1.5.3-Windows-x64.zip) | [JazzSynth-1.5.3-Mac-Catalina.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzSynth-1.5.3-Mac-Catalina.zip) |
 | **FL Studio plugin** (VST3 instrument) | [JazzLessonSynth-1.3.4-FL-Studio-VST3-Windows-x64.zip](https://github.com/yagamy1990/jazz-synth/releases/latest/download/JazzLessonSynth-1.3.4-FL-Studio-VST3-Windows-x64.zip) | — |
 
 Everything is free. The apps are not signed with a paid certificate, so the first launch shows a warning:

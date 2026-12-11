@@ -39,7 +39,7 @@ PRODUCTS = {
                    about='джазовая импровизация на MIDI-клавиатуре',
                    web=['index.html', 'style.css', 'app.js', 'i18n.js', 'i18n_data.js', 'lessons.js', 'lessons_en.js', 'patches.js', 'monkeys.js', 'img/monkeys/*.jpg']),
     'synth': dict(app='Jazz Synth', slug='JazzSynth', bundle='com.jazzlesson.synth', entry='synth.html', name='jazz-synth',
-                  version='1.5.2',
+                  version='1.5.3',
                   about='синтезатор: саб-басы, 8-бит, синтвейв, джаз; эффекты и автомастеринг',
                   web=['synth.html', 'style.css', 'app.js', 'i18n.js', 'i18n_data.js', 'lessons.js', 'lessons_en.js', 'patches.js', 'monkeys.js', 'img/monkeys/*.jpg']),
 }

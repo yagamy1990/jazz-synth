@@ -143,7 +143,8 @@ function curFx() {
 const VEL_CURVES = { soft: 'Лёгкая (громко от слабого касания)', normal: 'Обычная', hard: 'Жёсткая', fixed: 'Без чувствительности' };
 function mapVel(v) {
   const x = v / 127;
-  if (SND.vel === 'soft') return Math.round(127 * Math.pow(x, 0.55));
+  // «Лёгкая»: даже самое медленное нажатие звучит не тише ~1/3 силы (сила 2 → 44, 20 → 66, 54 → 90)
+  if (SND.vel === 'soft') return Math.round(36 + 91 * Math.pow(x, 0.6));
   if (SND.vel === 'hard') return Math.max(1, Math.round(127 * Math.pow(x, 1.6)));
   if (SND.vel === 'fixed') return 100;
   return v;
@@ -1721,7 +1722,7 @@ function splitNoteOn(midi, vel) {
 }
 function splitRelease(midi) {
   const v = US.voices.get(midi); if (!v) return;
-  v.release(ctx.currentTime); US.voices.delete(midi);
+  v.release(relTime(v)); US.voices.delete(midi);
   mtRecEvent('L', 0, midi + 12 * SND.split.oct);
 }
 function splitNoteOff(midi) {
@@ -1782,7 +1783,7 @@ function monoHint(k) {
 function releaseVoice(midi) {
   const v = U.voices.get(midi);
   if (!v) return;
-  v.release(ctx.currentTime);
+  v.release(relTime(v));
   U.voices.delete(midi);
   mtRecEvent('R', 0, midi);
 }
@@ -1973,7 +1974,28 @@ function midiPanic() {  // снять все ноты (клавиатуру вы
 }
 let flashT = 0;
 const midiMap = new Map(); // клавиша → нота с учётом сдвига октавы
+// Время, когда клавиатура на самом деле прислала сообщение (MIDIMessageEvent.timeStamp, шкала performance.now()).
+// Если окно было занято (перерисовка, переключение звука), «нажал» и «отпустил» короткой ноты приходят пачкой —
+// без этой метки нота длилась бы миллисекунды и не звучала. С меткой она звучит столько, сколько клавишу держали.
+let midiStamp = null;
+const stampNow = () => (midiStamp != null ? midiStamp : performance.now());
+// когда отпускать голос: момент текущего события, отсчитанный от начала ноты по меткам клавиатуры
+// Звуковой поток считает на ~10 мс впереди ctx.currentTime. Если начать ноту ровно «сейчас», её огибающая
+// оказывается в прошлом, и Chrome иногда строит её неправильно: нота нарастает с нуля секундами и почти не слышна.
+// Поэтому живые ноты ставятся чуть впереди — на задержку обработки звука (baseLatency, обычно 10 мс).
+const liveLead = () => clamp(ctx.baseLatency || 0.01, 0.005, 0.02);
+function relTime(v) {
+  const now = ctx.currentTime + liveLead();
+  if (!v || v.st == null) return now;
+  const at = v.t0 + Math.max(0.03, (stampNow() - v.st) / 1000);
+  return Math.min(Math.max(now, at), now + 1);
+}
 function onMidi(e) {
+  const ts = e && e.timeStamp;
+  midiStamp = Number.isFinite(ts) && ts > 0 && Math.abs(performance.now() - ts) < 3000 ? ts : null;
+  try { onMidiMsg(e); } finally { midiStamp = null; }
+}
+function onMidiMsg(e) {
   const d = e.data;
   if (!d || !d.length || d[0] >= 0xF0) return;  // часы, «я на связи» и прочее служебное — не ноты
   const sel = $('midiInput').value;
@@ -2012,7 +2034,9 @@ function setModWheel(v) { if (ctx && PM.lfoG) PM.lfoG.gain.setTargetAtTime(v / 1
 function liveVoice(I, midi, vel, dest, o) {
   const ps = PM.collect = [];
   let v;
-  try { v = I.voice(midi, vel, ctx.currentTime, dest, o); } finally { PM.collect = null; }
+  const t = ctx.currentTime + liveLead();
+  try { v = I.voice(midi, vel, t, dest, o); } finally { PM.collect = null; }
+  v.t0 = t; v.st = stampNow();
   if (!PM.sum || !ps.length) return v;
   ps.forEach(p => PM.sum.connect(p));
   const rel = v.release.bind(v);
